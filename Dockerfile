@@ -1,15 +1,22 @@
-# Stage 1: build the jar
+# syntax=docker/dockerfile:1
+
+# Build the application with Maven dependencies cached across builds.
 FROM eclipse-temurin:25-jdk AS build
 WORKDIR /app
-COPY .mvn .mvn
-COPY mvnw pom.xml ./
-RUN chmod +x mvnw && ./mvnw -B dependency:go-offline
-COPY src src
-RUN ./mvnw -B package -DskipTests
 
-# Stage 2: run it (smaller image, only Java runtime)
-FROM eclipse-temurin:25-jre
+COPY .mvn/ .mvn/
+COPY mvnw pom.xml ./
+RUN --mount=type=cache,target=/root/.m2 chmod +x mvnw \
+    && ./mvnw -B dependency:go-offline
+
+COPY src/ src/
+RUN --mount=type=cache,target=/root/.m2 ./mvnw -B package -DskipTests
+
+# Keep the runtime image free of the JDK, Maven, and source code.
+FROM eclipse-temurin:25-jre AS runtime
 WORKDIR /app
-COPY --from=build /app/target/*.jar app.jar
+
+COPY --from=build --chown=10001:10001 /app/target/*.jar /app/app.jar
+USER 10001:10001
 EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75.0", "-jar", "/app/app.jar"]
