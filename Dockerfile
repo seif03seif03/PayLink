@@ -10,6 +10,7 @@ RUN --mount=type=cache,target=/root/.m2 chmod +x mvnw \
     && ./mvnw -B dependency:go-offline
 
 COPY src/ src/
+COPY config/ config/
 RUN --mount=type=cache,target=/root/.m2 ./mvnw -B package -DskipTests
 
 # Keep the runtime image free of the JDK, Maven, and source code.
@@ -17,6 +18,7 @@ FROM eclipse-temurin:25-jre AS runtime
 WORKDIR /app
 
 COPY --from=build --chown=10001:10001 /app/target/*.jar /app/app.jar
+COPY --from=build --chown=10001:10001 /app/config/ /app/config/
 USER 10001:10001
 EXPOSE 8080
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75.0", "-jar", "/app/app.jar"]
