@@ -1,0 +1,217 @@
+erDiagram
+  USER_ACCOUNT {
+    uuid user_id PK
+    varchar phone UK
+    varchar display_name
+    varchar password_hash
+    varchar account_type
+    varchar verification_level
+    varchar account_status
+    timestamp blocked_until
+    timestamp created_at
+  }
+  WALLET {
+    uuid wallet_id PK
+    uuid owner_user_id FK "nullable for PayLink revenue wallet"
+    varchar wallet_type
+    char currency "EGP"
+    timestamp created_at
+  }
+  BILLER {
+    uuid biller_id PK
+    varchar code UK
+    varchar name
+    boolean active
+  }
+  BILLER_SERVICE {
+    uuid service_id PK
+    uuid biller_id FK
+    varchar service_code
+    decimal min_amount
+    decimal max_amount
+    boolean active
+  }
+  SERVICE_INPUT_FIELD {
+    uuid field_id PK
+    uuid service_id FK
+    varchar field_name
+    varchar data_type
+    boolean required
+  }
+  FEE_RULE {
+    uuid fee_rule_id PK
+    uuid service_id FK
+    varchar fee_type
+    decimal fixed_amount
+    decimal percentage_rate
+    decimal minimum_fee
+    decimal threshold_amount
+    decimal agent_commission_rate
+    timestamp active_from
+    timestamp active_until
+  }
+  PROMOTION {
+    uuid promotion_id PK
+    uuid biller_id FK
+    timestamp starts_at
+    timestamp ends_at
+    boolean active
+  }
+  LIMIT_RULE {
+    uuid limit_rule_id PK
+    varchar verification_level UK
+    decimal daily_limit
+    decimal minimum_payment
+    decimal maximum_payment
+  }
+  PAYMENT {
+    uuid payment_id PK
+    uuid customer_user_id FK
+    uuid agent_user_id FK "nullable"
+    uuid service_id FK
+    varchar reference UK
+    varchar biller_reference
+    decimal bill_amount
+    decimal fee_amount
+    decimal total_amount
+    varchar currency
+    varchar status
+    timestamp created_at
+    timestamp updated_at
+  }
+  IDEMPOTENCY_RECORD {
+    uuid idempotency_id PK
+    uuid user_id FK
+    uuid payment_id FK
+    varchar idempotency_key
+    varchar request_fingerprint
+    timestamp created_at
+  }
+  PAYMENT_STATUS_HISTORY {
+    uuid history_id PK
+    uuid payment_id FK
+    varchar from_status
+    varchar to_status
+    varchar reason
+    timestamp changed_at
+  }
+  FUNDS_HOLD {
+    uuid hold_id PK
+    uuid payment_id FK "unique"
+    uuid wallet_id FK
+    decimal amount
+    varchar status
+    timestamp created_at
+    timestamp released_at
+  }
+  LEDGER_ENTRY {
+    uuid ledger_entry_id PK
+    uuid wallet_id FK
+    uuid payment_id FK "nullable"
+    uuid hold_id FK "nullable"
+    varchar bucket
+    varchar entry_type
+    decimal signed_amount
+    char currency
+    timestamp created_at
+  }
+  AUDIT_RECORD {
+    uuid audit_id PK
+    uuid actor_user_id FK "nullable for system action"
+    uuid ledger_entry_id FK "unique, nullable for admin-only action"
+    uuid payment_id FK "nullable"
+    varchar action
+    varchar reason
+    timestamp created_at
+  }
+  CALLBACK_EVENT {
+    uuid callback_id PK
+    uuid biller_id FK
+    uuid payment_id FK "nullable until matched"
+    varchar provider_event_id UK
+    varchar biller_reference
+    varchar result_status
+    boolean signature_valid
+    timestamp received_at
+  }
+  REFUND_REQUEST {
+    uuid refund_request_id PK
+    uuid payment_id FK
+    uuid customer_user_id FK
+    uuid reviewed_by_user_id FK "nullable until reviewed"
+    varchar reason
+    varchar status
+    decimal approved_amount
+    timestamp created_at
+    timestamp reviewed_at
+  }
+  NOTIFICATION {
+    uuid notification_id PK
+    uuid payment_id FK
+    uuid recipient_user_id FK
+    varchar channel
+    varchar status
+    int retry_count
+    timestamp created_at
+  }
+  NOTIFICATION_ATTEMPT {
+    uuid attempt_id PK
+    uuid notification_id FK
+    int attempt_number
+    varchar result
+    timestamp attempted_at
+  }
+  RECONCILIATION_BATCH {
+    uuid batch_id PK
+    uuid biller_id FK
+    date business_date
+    varchar file_name
+    varchar status
+    timestamp received_at
+  }
+  RECONCILIATION_LINE {
+    uuid line_id PK
+    uuid batch_id FK
+    uuid payment_id FK "nullable if unmatched"
+    varchar biller_reference
+    decimal biller_amount
+    varchar result
+    varchar difference_reason
+  }
+
+  USER_ACCOUNT ||--o| WALLET : owns
+  USER_ACCOUNT ||--o{ PAYMENT : customer
+  USER_ACCOUNT o|--o{ PAYMENT : assisting_agent
+  USER_ACCOUNT ||--o{ IDEMPOTENCY_RECORD : submits
+  LIMIT_RULE ||--o{ USER_ACCOUNT : applies_to_verification_level
+  PAYMENT ||--|| IDEMPOTENCY_RECORD : keyed_by
+  BILLER ||--|{ BILLER_SERVICE : offers
+  BILLER_SERVICE ||--o{ SERVICE_INPUT_FIELD : requires
+  BILLER_SERVICE ||--|{ FEE_RULE : priced_by
+  BILLER ||--o{ PROMOTION : promotes
+  BILLER_SERVICE ||--o{ PAYMENT : selected_for
+  PAYMENT ||--|{ PAYMENT_STATUS_HISTORY : changes_state
+  PAYMENT ||--o| FUNDS_HOLD : reserves
+  WALLET ||--o{ FUNDS_HOLD : reserves_from
+  WALLET ||--o{ LEDGER_ENTRY : records
+  PAYMENT ||--o{ LEDGER_ENTRY : causes
+  FUNDS_HOLD o|--o{ LEDGER_ENTRY : reflected_in
+  LEDGER_ENTRY ||--o| AUDIT_RECORD : audited_by
+  USER_ACCOUNT o|--o{ AUDIT_RECORD : acts
+  PAYMENT o|--o{ AUDIT_RECORD : relates_to
+  BILLER ||--o{ CALLBACK_EVENT : sends
+  PAYMENT o|--o{ CALLBACK_EVENT : resolved_by
+  PAYMENT ||--o{ REFUND_REQUEST : reversal_requests
+  USER_ACCOUNT ||--o{ REFUND_REQUEST : customer_requests
+  USER_ACCOUNT o|--o{ REFUND_REQUEST : staff_reviews
+  PAYMENT ||--o{ NOTIFICATION : triggers
+  USER_ACCOUNT ||--o{ NOTIFICATION : receives
+  NOTIFICATION ||--|{ NOTIFICATION_ATTEMPT : attempts
+  BILLER ||--o{ RECONCILIATION_BATCH : supplies
+  RECONCILIATION_BATCH ||--|{ RECONCILIATION_LINE : contains
+  PAYMENT o|--o{ RECONCILIATION_LINE : matched_by
+
+  %% Constraints: money columns use exact NUMERIC/DECIMAL(12,2), never FLOAT.
+  %% Idempotency key is unique per user; biller service and field codes are unique in scope.
+  %% A payment state change appends history. Ledger rows are immutable; each money movement
+  %% must have an audit record. Available and held balances are sums by ledger bucket.
