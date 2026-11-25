@@ -192,10 +192,10 @@ Each requirement is measurable.
 | ID | Quality | Requirement | How it is measured |
 |---|---|---|---|
 | NFR-1 | Correctness | Zero double charges and zero negative balances | Concurrency and duplicate-request tests (hard cases 1 and 4) |
-| NFR-2 | Performance | At least 100 payments/second sustained for 1 minute against mock billers | Load test (k6 or Locust) report |
-| NFR-3 | Performance | 95% of payment API calls (excluding biller time) respond in under 300 ms | Load test percentiles |
+| NFR-2 | Performance | At least 100 payments/second sustained for 1 minute against mock billers, after a 30-second warm-up and at a documented concurrency and container-resource limit | Versioned k6 or Locust report with the test profile, concurrency and resource limits |
+| NFR-3 | Performance | 95% of payment API calls complete the PayLink-owned work in under 300 ms, measured from request receipt until the outbound biller call begins or a local result is returned | Load-test percentiles with the timing boundary instrumented and reported |
 | NFR-4 | Resilience | A biller outage does not stop payments to other billers | Test with one mock biller down, others at 100% success |
-| NFR-5 | Modifiability | Adding a biller changes only the Biller Integration module and configuration | Git diff for hard case 8 and the ElectroCo v2 change |
+| NFR-5 | Modifiability | Adding a biller requires a new adapter and configuration, without changing payment orchestration or existing biller adapters | Git diff for hard case 8 and the ElectroCo v2 change |
 | NFR-6 | Auditability | 100% of money movements have an audit record (who, when, why) | Test comparing ledger entries with audit entries |
 | NFR-7 | Testability | At least 70% line coverage on domain logic | Coverage report in CI |
 | NFR-8 | Precision | All money uses exact decimal types, never floating point | Code review and rounding tests |
@@ -303,26 +303,27 @@ Each requirement is measurable.
 **As a** customer, **I want to** run a bill inquiry and see the amount, fee and total, **so that** I know what I will pay before confirming.
 
 - **Preconditions:** Customer logged in; biller active.
-- **Postconditions:** None (no money moves).
+- **Postconditions:** No money moves. The system creates a short-lived quote containing an opaque quote ID, the biller service, customer input fingerprint, bill amount, fee, total and expiry.
 - **Acceptance criteria:**
   - Given meter 12345 owes 350.00 and the fee is 2.50, when I run the inquiry, then I see amount 350.00, fee 2.50, total 352.50.
+  - Given a quote has expired or its biller service or customer input does not match the later payment request, when I try to pay it, then the request is rejected and a new inquiry is required.
   - Given the biller is down, then I get a clear "biller unavailable" message.
 - **Main flow:** 1) Customer enters biller and fields. 2) System calls the biller adapter. 3) System calculates the fee. 4) System shows amount, fee and total.
 - **Alternative flows:** A1) Meter not found: "invalid account". A2) Biller timeout: inquiry fails with retry message. A3) NetCo has no live inquiry: customer enters the amount.
-- **Business rules:** Fee comes from the fee rules (US-17). Inquiry never holds funds.
+- **Business rules:** Fee comes from the fee rules (US-17). Inquiry never holds funds. A payment uses the server-stored quote snapshot; the client cannot supply or change the quoted amount, fee or total.
 
 #### US-09: Pay a bill from the wallet (FR-9, FR-12, Must)
 **As a** customer, **I want to** pay a bill from my wallet, **so that** I do not have to queue at the biller's office.
 
-- **Preconditions:** Inquiry done; customer logged in and not blocked; wallet has at least the total.
+- **Preconditions:** A valid, unexpired inquiry quote exists; customer logged in and not blocked; wallet has at least the quoted total.
 - **Postconditions:** On success the payment is Completed, the hold became a final charge, fee income is credited, customer notified.
 - **Acceptance criteria:**
   - Given balance 1,000 and total 352.50, when ElectroCo confirms, then the payment is Completed, balance is 647.50, held is 0 and fee income is 2.50.
   - Given balance below the total, then the payment is Rejected with "insufficient funds" and the biller is never called.
   - Given the biller refuses, then the hold is released and the payment is Failed.
-- **Main flow:** 1) Customer confirms. 2) Fraud checks pass. 3) System holds the total. 4) System sends the request with a unique reference. 5) Biller confirms. 6) Hold becomes a charge. 7) Fee is credited. 8) Notification sent.
+- **Main flow:** 1) Customer confirms the quote ID. 2) System loads and validates the stored quote snapshot. 3) Fraud checks pass. 4) System holds the quoted total. 5) System persists the payment intent and hold before sending the request with a unique reference. 6) Biller confirms. 7) Hold becomes a charge. 8) Fee is credited. 9) Notification sent.
 - **Alternative flows:** A1) Fraud check fails: Rejected. A2) Insufficient funds: Rejected. A3) Biller refuses: Failed (US-14). A4) Biller timeout: Unknown (US-13).
-- **Business rules:** Funds are held before the biller is called. Two simultaneous payments on one wallet: one succeeds, the other is Rejected. Concurrency handled by row locking or optimistic versioning.
+- **Business rules:** Funds are held before the biller is called. The state, hold and a durable biller-submit job are committed before the outbound biller call; an open database transaction is never held while waiting for a biller. Two simultaneous payments on one wallet: one succeeds, the other is Rejected. Concurrency handled by row locking or optimistic versioning.
 
 #### US-10: Idempotent payment requests (FR-10, Must)
 **As a** customer on a slow network, **I want** a repeated request not to charge me twice, **so that** I am safe when my app retries.
@@ -332,9 +333,10 @@ Each requirement is measurable.
 - **Acceptance criteria:**
   - Given a payment created with key K, when the same request with key K arrives, then the first result is returned and no second charge occurs.
   - Given the same key with a different amount, then the request is rejected with 409 Conflict.
+  - Given two matching requests with a new key arrive concurrently, then exactly one payment and one biller submission are created.
 - **Main flow:** 1) Request arrives with key. 2) System looks it up. 3) New key: process and store. 4) Later duplicate returns the stored result.
 - **Alternative flows:** A1) First request still processing: duplicate returns the current state. A2) Key missing: 400.
-- **Business rules:** Key is unique per customer (unique DB constraint). Keys are kept at least 24 hours.
+- **Business rules:** Key is unique per customer and payment endpoint (unique DB constraint). The stored record includes a canonical request fingerprint and original response; reuse with different biller, customer input, quote or amount returns 409 Conflict. Keys are kept at least 24 hours.
 
 #### US-11: Enforce payment life cycle (FR-11, Must)
 **As a** system owner, **I want** payments to follow only the allowed transitions, **so that** the state is always trustworthy.
@@ -371,9 +373,9 @@ Each requirement is measurable.
   - Given ElectroCo replies after 12 s, when the 10 s timeout passes, then the payment is Unknown, money stays held and I see "being processed".
   - Given an Unknown payment, then it is re-queried after 1, 5 and 15 minutes.
   - Given an Unknown payment, then it is never refunded automatically.
-- **Main flow:** 1) Timeout expires. 2) Payment moves to Unknown. 3) Customer is told. 4) Retry commands scheduled. 5) A query result moves it to Completed or Failed.
+- **Main flow:** 1) Timeout expires. 2) Payment moves to Unknown. 3) Customer is told. 4) Durable retry commands are scheduled. 5) A query result moves it to Completed or Failed.
 - **Alternative flows:** A1) Retry confirms: Completed. A2) Retry says refused: Failed, hold released. A3) All 3 retries inconclusive: waits for reconciliation (US-26).
-- **Business rules:** Timeout 10 s. Retries at 1, 5, 15 minutes. Funds are released only when the biller is certain not to have received the payment.
+- **Business rules:** Timeout 10 s. Retries at 1, 5, 15 minutes. Each retry is idempotent and claimed once even when multiple workers are running. Funds are released only when the biller is certain not to have received the payment.
 
 #### US-14: Failed payment releases the hold (FR-12, FR-30, Must)
 **As a** customer, **I want** my money back when the biller refuses, **so that** I do not lose money for a failed payment.
@@ -400,7 +402,7 @@ Each requirement is measurable.
   - Given an unknown reference, then the callback returns 404 and is logged.
 - **Main flow:** 1) TopUpNet replies "accepted". 2) Minutes later it calls the callback URL. 3) System validates the reference. 4) System applies the transition.
 - **Alternative flows:** A1) Callback says "failed": Failed, hold released. A2) Callback never arrives: re-query or reconciliation. A3) Malformed callback: 400.
-- **Business rules:** Callbacks are idempotent (payment reference + status). Callback endpoints are authenticated.
+- **Business rules:** Callbacks are idempotent by provider event ID and payment reference. Each callback carries an HMAC-SHA256 signature over its canonical payload and timestamp; signatures, a five-minute replay window and the event ID are verified before processing. Callback endpoints are authenticated.
 
 #### US-16: Support multiple biller formats (FR-15, FR-32, Must)
 **As a** developer, **I want** one adapter per biller hiding its protocol, **so that** the rest of the system sees one interface.
@@ -543,11 +545,12 @@ Each requirement is measurable.
 - **Acceptance criteria:**
   - Given the file lists a payment PayLink marked Failed, then the report flags it for support review.
   - Given an Unknown payment appears in the file, then it becomes Completed.
-  - Given an Unknown payment is absent from the file, then it becomes Failed and the hold is released.
+  - Given an Unknown payment is explicitly marked not received or definitively refused in the file, then it becomes Failed and the hold is released.
+  - Given an Unknown payment is simply absent from a file, then it remains Unknown and is flagged for support review.
   - Given a payment is in the file but missing in PayLink, then it is flagged.
 - **Main flow:** 1) File loaded. 2) Each line matched by reference. 3) Differences classified. 4) Report generated.
 - **Alternative flows:** A1) Malformed file: rejected, alert raised. A2) Missing file: alert raised, no auto-resolution.
-- **Business rules:** A mismatch is never refunded automatically; support reviews. Amounts compared to the piaster.
+- **Business rules:** Only an explicit definitive no-payment result may move an Unknown payment to Failed and release its hold. A missing or otherwise unmatched record is a mismatch: it is never refunded automatically and support reviews it. Amounts compared to the piaster.
 
 #### US-27: Refund a completed payment (FR-27, Could)
 **As a** customer, **I want to** request a refund of a completed payment, **so that** I can recover money after a mistake.
@@ -593,7 +596,7 @@ Each requirement is measurable.
 | D-09 | Does a customer refund (FR-27) include the service fee? | FR-27 | The service fee **is refunded only if the biller refunds**; otherwise only the bill amount is returned, decided by support | Avoids losing fee income on valid payments |
 | D-10 | Does the daily limit count Rejected, Failed or Unknown payments? | FR-18 | Only **Completed, FundsHeld, SentToBiller and Unknown** payments count (money committed); Rejected, Failed and Refunded do not | Customers are not penalised for failures |
 | D-11 | Which time zone defines "a day"? | FR-18 | **Africa/Cairo**, resetting at 00:00 | Local business day |
-| D-12 | Which fee is charged if fee rules change between inquiry and payment? | FR-8, FR-24 | The **fee shown at inquiry** is stored and charged | Customer sees what they pay |
+| D-12 | Which fee is charged if fee rules change between inquiry and payment? | FR-8, FR-24 | The **fee shown at inquiry** is stored and charged in a short-lived, server-side quote snapshot; a payment must reference that quote and cannot alter its biller, inputs, amount, fee or total | Customer sees what they pay and cannot tamper with the quoted total |
 | D-13 | Is the "5 payments" rule per account or per device? | FR-19 | Per **account** | Brief says "from one account" |
 | D-14 | Total mark inconsistency: Phase 2 shows 70 in one table and 60 in another | Brief 1 vs 4 | 60 (system) + 10 (individual discussion) = 70; no action needed | Clarified for the team |
 | D-15 | Hold amount: bill only or bill + fee? | 2.2 | Hold the **total (amount + fee)** | The brief's example holds 352.50 |
