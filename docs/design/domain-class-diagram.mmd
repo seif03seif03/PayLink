@@ -1,0 +1,173 @@
+classDiagram
+  direction LR
+
+  class UserAccount {
+    +UUID id
+    +String phone
+    +String displayName
+    +AccountStatus status
+  }
+  class Customer {
+    +VerificationLevel verificationLevel
+  }
+  class Agent
+  class StaffUser {
+    +StaffRole role
+  }
+  class Wallet {
+    +UUID id
+    +String currency
+    +WalletType type
+    +getAvailableBalance() Money
+    +getHeldBalance() Money
+  }
+  class LedgerEntry {
+    +UUID id
+    +LedgerBucket bucket
+    +Money signedAmount
+    +LedgerEntryType type
+    +Instant createdAt
+  }
+  class Payment {
+    +UUID id
+    +String reference
+    +Money billAmount
+    +Money feeAmount
+    +Money totalAmount
+    +PaymentStatus status
+    +transition(event) void
+  }
+  class PaymentStatusHistory {
+    +PaymentStatus fromStatus
+    +PaymentStatus toStatus
+    +String reason
+    +Instant changedAt
+  }
+  class FundsHold {
+    +Money amount
+    +HoldStatus status
+    +Instant createdAt
+    +Instant releasedAt
+  }
+  class IdempotencyRecord {
+    +String key
+    +String requestFingerprint
+    +Instant createdAt
+  }
+  class Biller {
+    +String code
+    +String name
+    +Boolean active
+  }
+  class BillerService {
+    +String serviceCode
+    +Money minimumAmount
+    +Money maximumAmount
+    +Boolean active
+  }
+  class ServiceInputField {
+    +String fieldName
+    +String dataType
+    +Boolean required
+  }
+  class FeeRule {
+    +FeeType type
+    +Money fixedAmount
+    +Decimal rate
+    +Money minimumFee
+    +Money threshold
+    +Decimal agentCommissionRate
+  }
+  class LimitRule {
+    +VerificationLevel level
+    +Money dailyLimit
+    +Money minimumPayment
+    +Money maximumPayment
+  }
+  class Promotion {
+    +Instant startsAt
+    +Instant endsAt
+    +Boolean active
+  }
+  class RefundRequest {
+    +UUID id
+    +String reason
+    +RefundStatus status
+    +Money approvedAmount
+  }
+  class AuditRecord {
+    +UUID id
+    +String action
+    +String reason
+    +Instant createdAt
+  }
+  class Notification {
+    +NotificationChannel channel
+    +NotificationStatus status
+    +int retryCount
+  }
+  class NotificationAttempt {
+    +int attemptNumber
+    +String result
+    +Instant attemptedAt
+  }
+  class CallbackEvent {
+    +String providerEventId
+    +String resultStatus
+    +Boolean signatureValid
+    +Instant receivedAt
+  }
+  class ReconciliationBatch {
+    +UUID id
+    +LocalDate businessDate
+    +ReconciliationStatus status
+  }
+  class ReconciliationLine {
+    +String billerReference
+    +Money billerAmount
+    +ReconciliationResult result
+  }
+  class BillerGateway {
+    <<interface>>
+    +inquire(request) InquiryResult
+    +submit(request) BillerResult
+  }
+  class ElectroCoAdapter
+  class AquaCoAdapter
+  class TopUpNetAdapter
+
+  UserAccount <|-- Customer
+  UserAccount <|-- Agent
+  UserAccount <|-- StaffUser
+  Customer "1" --> "1" Wallet : owns
+  Agent "1" --> "1" Wallet : owns
+  Wallet "1" --> "0..*" LedgerEntry : records immutable entries
+  UserAccount "1" --> "0..*" Payment : customer
+  Agent "0..1" --> "0..*" Payment : assisting agent
+  BillerService "1" --> "0..*" Payment : serves
+  Payment "1" --> "1..*" PaymentStatusHistory : records transitions
+  Payment "1" --> "0..1" FundsHold : reserves total
+  Wallet "1" --> "0..*" FundsHold : holds funds
+  Customer "0..*" --> "1" LimitRule : uses by verification level
+  Payment "1" --> "0..*" LedgerEntry : causes money movements
+  Payment "1" --> "0..1" IdempotencyRecord : keyed by
+  UserAccount "1" --> "0..*" IdempotencyRecord : submits
+  Biller "1" --> "1..*" BillerService : offers
+  BillerService "1" *-- "0..*" ServiceInputField : defines
+  BillerService "1" --> "1..*" FeeRule : priced by
+  Biller "1" --> "0..*" Promotion : may be promoted
+  Payment "1" --> "0..*" RefundRequest : optional reversal requests
+  Customer "1" --> "0..*" RefundRequest : requests
+  StaffUser "0..1" --> "0..*" RefundRequest : reviews
+  UserAccount "0..1" --> "0..*" AuditRecord : performs
+  LedgerEntry "1" --> "0..1" AuditRecord : has money-movement audit
+  Payment "1" --> "0..*" Notification : produces outcome notices
+  Notification "1" --> "0..*" NotificationAttempt : retries
+  Biller "1" --> "0..*" CallbackEvent : sends
+  Payment "0..1" --> "0..*" CallbackEvent : resolved by
+  ReconciliationBatch "1" *-- "0..*" ReconciliationLine : contains
+  Biller "1" --> "0..*" ReconciliationBatch : supplies settlement files
+  Payment "0..1" --> "0..*" ReconciliationLine : matched by
+  BillerGateway <|.. ElectroCoAdapter
+  BillerGateway <|.. AquaCoAdapter
+  BillerGateway <|.. TopUpNetAdapter

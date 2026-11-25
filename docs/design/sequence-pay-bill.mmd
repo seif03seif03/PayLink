@@ -1,0 +1,136 @@
+sequenceDiagram
+  autonumber
+  actor Customer
+  participant API as PayLink API
+  participant Payment as Payment service
+  participant Catalog as Biller catalog
+  participant Fees as Fee calculator
+  participant Fraud as Fraud and limit checks
+  participant Ledger as Wallet ledger
+  participant Gateway as Biller gateway
+  participant Adapter as Selected biller adapter
+  participant Biller
+  participant Callback as Callback endpoint
+  participant Notify as Notification service
+
+  Customer->>API: inquire(biller, account fields)
+  API->>Payment: create inquiry
+  Payment->>Catalog: validate active biller and required fields
+  Catalog-->>Payment: biller service and input rules
+  Payment->>Gateway: inquire(account fields)
+  Gateway->>Adapter: translate common inquiry
+  Adapter->>Biller: biller-specific inquiry
+  Biller-->>Adapter: amount due or inquiry error
+  Adapter-->>Gateway: common inquiry result
+  Gateway-->>Payment: amount due
+  Payment->>Fees: calculate fee for biller and amount
+  Fees-->>Payment: fee
+  Payment-->>API: quote(amount, fee, total, expiry)
+  API-->>Customer: show amount, fee, and total
+
+  Customer->>API: confirm quote with idempotency key
+  API->>Payment: create payment request
+  Payment->>Payment: look up customer key and request fingerprint
+  alt Same key and same request already exists
+    Payment-->>API: return original payment and current state
+    API-->>Customer: original result; no second charge
+  else Same key with different request data
+    Payment-->>API: reject with conflict
+    API-->>Customer: key cannot be reused for different payment data
+  else New idempotency key
+    Payment->>Payment: create payment in Initiated; retain inquiry fee and total
+    Payment->>Catalog: recheck biller is active
+    Payment->>Fraud: check blocked status, velocity, and daily limit
+    alt Fraud or limit check fails
+      Fraud-->>Payment: rejection reason
+      Payment->>Payment: Initiated to Rejected
+      Payment-->>API: Rejected; no hold and no biller call
+      API-->>Customer: clear rejection reason
+    else Fraud and limit checks pass
+      Payment->>Ledger: atomically reserve total (bill amount plus fee)
+      alt Wallet has insufficient available funds
+        Ledger-->>Payment: reserve refused; no ledger change
+        Payment->>Payment: Initiated to Rejected
+        Payment-->>API: insufficient funds; no biller call
+        API-->>Customer: insufficient funds
+      else Funds reserved
+        Ledger-->>Payment: hold created and ledger entries recorded
+        Payment->>Payment: Initiated to FundsHeld to SentToBiller
+        Payment->>Gateway: submit bill amount and unique reference
+        Gateway->>Adapter: translate common payment request
+        Adapter->>Biller: biller-specific payment
+        alt Biller confirms immediately
+          Biller-->>Adapter: confirmed
+          Adapter-->>Gateway: success with reference
+          Gateway-->>Payment: success
+          Payment->>Ledger: capture hold; record fee and agent commission if applicable
+          Payment->>Payment: SentToBiller to Completed
+          Payment->>Notify: publish completion event
+          Notify-->>Customer: send SMS and push receipt
+          Payment-->>API: Completed
+          API-->>Customer: payment receipt
+        else Biller refuses definitively
+          Biller-->>Adapter: refusal and biller error code
+          Adapter-->>Gateway: mapped failure
+          Gateway-->>Payment: definitive refusal
+          Note over Payment,Ledger: Failed to Refunded hold-release flow is in sequence-refund-failed-payment.mmd
+        else TopUpNet accepts for asynchronous processing
+          Biller-->>Adapter: accepted; callback will follow
+          Adapter-->>Gateway: pending result
+          Gateway-->>Payment: accepted and awaiting callback
+          Payment-->>API: SentToBiller; awaiting biller result
+          API-->>Customer: payment is being processed; funds remain held
+          Note over Biller,Callback: Minutes later, TopUpNet sends an authenticated callback with a unique event ID.
+          Biller-->>Callback: paymentResult(reference, status, eventId, signature)
+          Callback->>Payment: authenticate and deduplicate provider event ID
+          alt Duplicate event ID or payment already terminal
+            Payment-->>Callback: acknowledge; do not apply transition twice
+          else New callback confirms payment
+            Payment->>Ledger: capture hold; record fee and commission if applicable
+            Payment->>Payment: SentToBiller to Completed
+            Payment->>Notify: publish completion event
+            Notify-->>Customer: send SMS and push receipt
+          else New callback confirms failure
+            Payment->>Payment: SentToBiller to Failed
+            Payment->>Ledger: release hold once; append ledger entries
+            Payment->>Payment: Failed to Refunded
+            Payment->>Notify: publish failure event
+            Notify-->>Customer: send SMS and push with clear reason
+          end
+        else Live biller does not answer within 10 seconds
+          Gateway-->>Payment: timeout
+          Payment->>Payment: SentToBiller to Unknown; keep hold
+          Payment->>Notify: publish processing event
+          Notify-->>Customer: payment is being processed
+          loop Up to 3 status re-queries after 1, 5, and 15 minutes
+            Payment->>Gateway: re-query biller by unique reference
+            Gateway->>Adapter: translate status request
+            Adapter->>Biller: biller-specific status query
+            Biller-->>Adapter: current result or no answer
+            Adapter-->>Payment: common status result
+          end
+          alt Retry or reconciliation confirms payment
+            Payment->>Ledger: capture hold and record fee/commission as applicable
+            Payment->>Payment: Unknown to Completed
+          else Retry or reconciliation confirms no payment
+            Payment->>Payment: Unknown to Failed
+            Payment->>Ledger: release hold exactly once
+            Payment->>Payment: Failed to Refunded
+          else Late authenticated callback resolves Unknown
+            Biller-->>Callback: paymentResult(reference, status, eventId, signature)
+            Callback->>Payment: authenticate and deduplicate event
+            alt Callback confirms payment
+              Payment->>Ledger: capture hold and record fee/commission as applicable
+              Payment->>Payment: Unknown to Completed
+            else Callback confirms no payment
+              Payment->>Payment: Unknown to Failed
+              Payment->>Ledger: release hold exactly once
+              Payment->>Payment: Failed to Refunded
+            end
+          else Still inconclusive after retries
+            Note over Payment,Ledger: Keep the hold and wait for reconciliation. Never refund while Unknown.
+          end
+        end
+      end
+    end
+  end
