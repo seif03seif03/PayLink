@@ -1,0 +1,84 @@
+flowchart LR
+  Customer([Customer])
+  Agent([Agent])
+  Admin([Admin])
+  Support([Support employee])
+  Finance([Finance officer])
+  Scheduler([Scheduler])
+  Biller([Biller systems])
+  Providers([SMS and push providers])
+
+  subgraph PayLink[PayLink]
+    UC01((Register account))
+    UC02((Request verification upgrade))
+    UC03((Browse billers and required fields))
+    UC04((Run bill inquiry))
+    UC05((Pay bill from wallet))
+    UC06((View balance and transaction history))
+    UC07((Top up wallet))
+    UC08((Pay for a customer))
+    UC09((Receive biller callback))
+    UC10((Notify payment outcome))
+    UC11((Retry undelivered notification))
+    UC12((Search payment history))
+    UC13((Block or unblock account))
+    UC14((Manage billers and services))
+    UC15((Change fees and limits))
+    UC16((View daily totals))
+    UC17((Reconcile settlement file))
+    UC18((Request completed-payment reversal))
+    UC19((Review reversal request))
+    UC20((Release hold after confirmed failure))
+    UC21((Deduplicate payment request))
+    UC22((Check limits and fraud rules))
+    UC23((Reserve and settle wallet funds))
+    UC24((Calculate fee and agent commission))
+    UC25((Re-query Unknown payment))
+    UC26((Write money and admin audit record))
+  end
+
+  Customer --- UC01
+  Customer --- UC02
+  Customer --- UC03
+  Customer --- UC04
+  Customer --- UC05
+  Customer --- UC06
+  Customer --- UC07
+  Customer --- UC18
+  Agent --- UC07
+  Agent --- UC08
+  Admin --- UC14
+  Admin --- UC15
+  Admin --- UC16
+  Support --- UC12
+  Support --- UC13
+  Support --- UC19
+  Finance --- UC17
+  Scheduler --- UC11
+  Scheduler --- UC17
+  Scheduler --- UC25
+  Biller --- UC04
+  Biller --- UC05
+  Biller --- UC09
+  Biller --- UC17
+  Providers --- UC10
+  Providers --- UC11
+
+  UC08 -.->|includes| UC05
+  UC05 -.->|may resolve through| UC09
+  UC05 -.->|on definitive failure| UC20
+  UC20 -.->|triggers| UC10
+  UC05 -.->|on completion or failure| UC10
+  UC10 -.->|failure| UC11
+  UC17 -.->|resolves Unknown payments| UC20
+  UC18 -.->|reviewed by| UC19
+  UC04 -.->|includes| UC24
+  UC05 -.->|includes| UC21
+  UC05 -.->|includes| UC22
+  UC05 -.->|includes| UC23
+  UC05 -.->|uses fee quote| UC24
+  UC05 -.->|records action| UC26
+  UC13 -.->|records action| UC26
+  UC14 -.->|records action| UC26
+  UC15 -.->|records action| UC26
+  UC25 -.->|if retries are inconclusive| UC17

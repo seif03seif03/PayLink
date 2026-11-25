@@ -1,0 +1,30 @@
+stateDiagram-v2
+  [*] --> Initiated
+
+  Initiated --> FundsHeld: Fraud checks pass and funds are sufficient
+  Initiated --> Rejected: Fraud check fails or funds are insufficient
+  FundsHeld --> SentToBiller: Payment request is sent
+  SentToBiller --> Completed: Biller confirms
+  SentToBiller --> Failed: Biller refuses
+  SentToBiller --> Unknown: No answer within 10 seconds
+  Unknown --> Completed: Later biller confirmation or settlement match
+  Unknown --> Failed: Later refusal or reconciliation confirms no payment
+  Failed --> Refunded: Hold is released to the wallet
+
+  Completed --> [*]
+  Rejected --> [*]
+  Refunded --> [*]
+
+  note right of Unknown
+    Funds remain held.
+    Retry after 1, 5, and 15 minutes,
+    then wait for reconciliation.
+    Never refund automatically while Unknown.
+  end note
+
+  note right of Refunded
+    This state means a Failed payment's
+    hold was released (FR-12, FR-30).
+    A refund of a Completed payment is a
+    separate reversal flow (D-01, FR-27).
+  end note

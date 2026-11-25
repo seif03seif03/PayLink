@@ -1,0 +1,667 @@
+AUGMENTED DESIGN LAB
+
+From a real business to working
+code, with AI
+
+Requirements, use cases, UML diagrams, code, then Docker. One
+example, one chain.
+
+  45 min · diagrams 15 to 30 min · Docker Home task · GitHub teams
+
+From business to code with AI · 1
+THE PLAN
+
+45 minutes of diagrams, then Docker
+
+Minutes     What happens                                             Who
+0 to 3      Plan and phones ready                                    Instructor
+3 to 8      The business, 7 requirements, AI splits them (Prompt 1)  Instructor + vote
+8 to 15     Use cases as text, then as a diagram (Prompts 2, 3)      Instructor
+15 to 23    Candidate classes, class diagram, sequence diagram       Instructor, live
+            (Prompts 4, 5, 6)
+23 to 35    Your turn: Cinema Ticket Booking                         Students, phones
+35 to 45    Spot the AI's mistakes, diagram to code (Prompt 7)       Everyone
++ 15 to 30  Docker: two services talking                             Instructor
+At home     The same chain for your team business, in a GitHub team  Teams
+
+From business to code with AI · 2
+BEFORE WE START · PHONES
+
+Open two things on your phone now
+
+1 An AI app                        2 mermaid.live           3 Your notes app
+
+ChatGPT, Claude or                 Turns Mermaid code       Prompts are short.
+Gemini. Any one is                 into a picture. Keep it  Type them or take a
+fine.                              in a second tab.         photo of the board.
+
+Slow data or a free limit reached? Work in pairs: one phone asks the AI,
+the other draws the diagram.
+
+From business to code with AI · 3
+THE BIG PICTURE
+
+One chain, and AI helps at every arrow
+
+Business Needs FR / NFR Use Classes                   UML  Code  Docker
+                                               cases
+
+AI drafts every arrow              You check every arrow
+
+A good prompt gives a good first   The AI is most likely wrong in
+draft in seconds.                  relationship types, multiplicities
+                                   and message order.
+
+From business to code with AI · 4
+STEP 1 · THE REAL BUSINESS
+
+FoodNow: order food, get it delivered
+
+Customer                           Restaurant           Delivery person
+
+Browses a menu and                 Confirms or rejects  Is assigned to
+places an order.                   the order.           confirmed orders and
+                                                        delivers them.
+
+Three questions give you requirements: Who uses it? What must
+they be able to do? How well must it work?
+
+From business to code with AI · 5
+STEP 2 · RAW REQUIREMENTS
+
+What the stakeholders told us
+
+  R1 A customer can browse a restaurant's menu.
+  R2 A customer can place an order with one or more menu items.
+  R3 A restaurant can confirm or reject an incoming order.
+  R4 The system assigns an available delivery person to a confirmed order.
+  R5 Customer personal data shall be accessible only to authorized users.
+  R6 Order confirmation shall appear within 2 seconds.
+  R7 The app shall be usable on a phone screen.
+
+Seven is enough for the lab. Your business needs 5 to 7.
+
+From business to code with AI · 6
+STEP 3 · ASK THE AI
+
+P1 · Split the requirements (Functional / Non-functional)
+
+    Context: FoodNow, a food-delivery app.
+    Task: Classify each requirement as Functional or Non-functional.
+    Examples: "Response within 2 seconds" -> Non-functional.
+    "User can reset password" -> Functional.
+    Input:
+    R1 A customer can browse a restaurant's menu.
+    R2 A customer can place an order with one or more menu items.
+    R3 A restaurant can confirm or reject an incoming order.
+    R4 The system assigns an available delivery person to a confirmed order.
+    R5 Customer personal data shall be accessible only to authorized users.
+    R6 Order confirmation shall appear within 2 seconds.
+    R7 The app shall be usable on a phone screen.
+    Constraints: Keep my IDs and wording. Add nothing.
+    Output: table ID | Requirement | Type | Category
+
+Two examples inside the prompt show the pattern: that is few-shot prompting.
+
+From business to code with AI · 7
+VOTE BEFORE THE AI ANSWERS
+
+Functional or non-functional?
+
+ A A restaurant can confirm or reject an incoming order.
+ B Order confirmation shall appear within 2 seconds.
+ C Customer personal data shall be accessible only to authorized users.
+ D The system assigns an available delivery person to a confirmed order.
+ E The app shall be usable on a phone screen.
+
+Raise your hand: functional (F) or non-functional (N)? Then we see what the AI says.
+
+From business to code with AI · 8
+STEP 3 · THE AI'S ANSWER, CHECKED
+
+Four functional, three non-functional
+
+ID  Requirement                                                    Type        Category
+
+R1  A customer can browse a restaurant's menu.                     Functional  Menu
+
+R2  A customer can place an order with one or more menu items.     Functional  Ordering
+
+R3  A restaurant can confirm or reject an incoming order.          Functional  Order handling
+
+R4  The system assigns an available delivery person to a confirmed Functional  Delivery
+
+    order.
+
+R5  Customer personal data shall be accessible only to authorized  Non-functional Security
+
+    users.
+
+R6  Order confirmation shall appear within 2 seconds.              Non-functional Performance
+
+R7  The app shall be usable on a phone screen.                     Non-functional Usability
+
+Check: the AI often calls R5 functional. Personal data protection is a quality (security).
+
+From business to code with AI · 9
+STEP 4 · USE CASES (TEXT FIRST)
+
+P2 · Use cases (text first)
+
+   Context: FoodNow food delivery. Actors: Customer, Restaurant. The system assigns the delivery
+   person, so it is not an actor.
+   Task: Write the use cases for the functional requirements.
+   Input:
+   R1 A customer can browse a restaurant's menu.
+   R2 A customer can place an order with one or more menu items.
+   R3 A restaurant can confirm or reject an incoming order.
+   R4 The system assigns an available delivery person to a confirmed order.
+   Constraints: Exactly five use cases: UC1 Browse menu (Customer, R1), UC2 Place order
+   (Customer, R2), UC3 Confirm or reject order (Restaurant, R3), UC4 Assign delivery person
+   (System, R4), UC5 Notify rejection (System, R3). No payment, no tracking. Add one alternative
+   path for Place Order (restaurant rejects).
+   Output: table UC | Name | Actor | Requirement | Use Case Text "As Actor I do", then main flow
+   and alternative flow of Place Order as numbered steps.
+
+Text first, then the picture. Non-functional requirements do not become use cases.
+
+From business to code with AI · 10
+STEP 4 · USE CASES, THE RESULT
+
+Five use cases, one flow with an alternative
+
+UC Name                             Actor     Req Use case text: As actor I do
+
+UC1 Browse menu                     Customer  R1  As Customer I browse a restaurant's menu.
+
+UC2 Place order                     Customer  R2  As Customer I place an order with one or more menu
+
+                                                  items.
+
+UC3 Confirm or reject order Restaurant R3         As Restaurant I confirm or reject an incoming order.
+
+UC4 Assign delivery person System             R4  As System I assign an available delivery person.
+
+UC5 Notify rejection                System    R3  As System I tell the customer the order was rejected.
+
+Place order: main flow                        Alt 3a                      Alt 4a
+
+1 Choose restaurant and items. 2 Submit.      Restaurant rejects: the     No courier free:
+3 Restaurant confirms. 4 System assigns       customer sees REJECTED and  WAITING_FOR_COURIER. Our
+a delivery person. 5 Customer sees            UC5 notifies.               own assumption, say so.
+CONFIRMED.
+
+From business to code with AI · 11
+STEP 5 · USE CASE DIAGRAM
+
+P3 · Use case diagram (Mermaid flowchart)
+
+   Context: FoodNow use cases.
+   Task: Draw the use case diagram as Mermaid code.
+   Input: UC1 Browse menu (Customer). UC2 Place order (Customer). UC3
+   Confirm or reject order (Restaurant). UC4 Assign delivery person (no
+   actor). UC5 Notify rejection (no actor).
+   Constraints: Start with: flowchart LR
+   Actors are stadiums: C([Customer]), R([Restaurant]). Use cases are boxes
+   inside one subgraph named FoodNow. Write: C --- UC1, C --- UC2, UC3 ---
+   R. UC4 and UC5 extend UC3: UC4 -.->|"«extend»"| UC3. Nothing else.
+   Output: ONLY the Mermaid code, in one code block.
+
+Why a flowchart? It draws the same picture and works in every Mermaid app, including GitHub.
+
+From business to code with AI · 12
+STEP 5 · RENDERED ON MERMAID.LIVE
+
+The use case diagram
+
+                                    Check it
+
+                                      Actors stand outside the box
+                                      Use cases are inside the system box
+                                      UC4 and UC5 have no actor: they extend UC3
+                                      Five use cases = UC1 to UC5
+
+From business to code with AI · 13
+STEP 6 · CANDIDATE CLASSES
+
+P4 · Candidate classes (Explicit / Inferred / Rejected)
+
+   Context: FoodNow. Requirements and use cases are approved.
+   Task: List the candidate domain classes.
+   Input:
+   R1 A customer can browse a restaurant's menu.
+   R2 A customer can place an order with one or more menu items.
+   R3 A restaurant can confirm or reject an incoming order.
+   R4 The system assigns an available delivery person to a confirmed order.
+   Use cases: Browse menu, Place order, Confirm or reject order, Assign delivery person,
+   Notify rejection.
+   Constraints: Mark each class Explicit (the word is in the requirements), Inferred (not
+   named, but the design needs it) or Rejected (no evidence). Write the requirement number as
+   evidence. Do not add Payment or GPS.
+   Output: table Class | Evidence | Explicit/Inferred/Rejected | Why
+
+Explicit = the word is in the requirements. Inferred = not named, but the design needs it. Rejected = no evidence.
+
+From business to code with AI · 14
+STEP 6 · FIVE CANDIDATES, ONE INFERENCE
+
+Explicit, Inferred, Rejected
+
+Class       Evidence                Label     Why
+                                    Explicit  The word is in the requirements
+Customer    R1, R2                  Explicit  The word is in the requirements
+                                    Explicit  R2 says "place an order"
+Restaurant  R1, R3                  Explicit  R4 says "delivery person"
+                                    Inferred  Never named. Each line needs a
+Order       R2, R3, R4                        quantity and the price at purchase
+                                    Rejected  time
+DeliveryPerson R4                             No requirement asks for them
+
+OrderItem   R2: "one or more
+            menu items"
+
+Payment, GPS none
+
+From business to code with AI · 15
+STEP 7 · CLASS DIAGRAM
+
+P5 · Class diagram (Mermaid)
+
+  Context: FoodNow. Approved classes: Customer, Restaurant, Order,
+  OrderItem, DeliveryPerson.
+  Task: Write a Mermaid classDiagram.
+  Input: A customer places many orders. A restaurant receives many
+  orders and works with many delivery persons. An order has one or more
+  OrderItems and cannot exist without them. An order has at most one
+  delivery person. OrderItem keeps itemName, unitPrice, quantity.
+  Constraints: Multiplicity on every line. Composition (*--) for Order
+  and OrderItem. Methods: Customer.placeOrder, Restaurant.getMenu and
+  confirmOrder, Order.submit and getTotal, OrderItem.getSubtotal,
+  DeliveryPerson.assign. No other classes.
+  Output: ONLY the Mermaid code, in one code block.
+
+From business to code with AI · 16
+STEP 7 · RENDERED ON MERMAID.LIVE
+
+The class diagram, then the checklist
+
+All five classes, no                Order to OrderItem  Multiplicity on  unitPrice on
+extras?                             is composition?     every line?      OrderItem?
+
+From business to code with AI · 17
+STEP 8 · SEQUENCE DIAGRAM
+
+P6 · Sequence diagram (Mermaid)
+
+   Context: FoodNow, use case Place Order. Participants: Customer, Order, Restaurant,
+   DeliveryPerson.
+   Task: Write a Mermaid sequenceDiagram.
+   Input:
+   1 Customer calls its own method placeOrder (a message from Customer to Customer), then
+   Order.submit().
+   2 Order asks Restaurant.confirmOrder(order).
+   3 If rejected, Order answers REJECTED.
+   4 If accepted, Order calls DeliveryPerson.assign(order).
+   5 If a courier is assigned: CONFIRMED, else WAITING_FOR_COURIER.
+   Constraints: Use alt / else. Dashed arrows for answers. Use exactly these method names.
+   Output: ONLY the Mermaid code, in one code block.
+
+Give the AI the order of events as numbered steps. It does not guess the order.
+
+From business to code with AI · 18
+STEP 8 · RENDERED ON MERMAID.LIVE
+
+The sequence diagram
+
+                                    Check it
+
+                                      The restaurant confirms BEFORE a courier is assigned
+                                      Answers are dashed arrows, back to the caller
+                                      Every message is a method in the class diagram
+                                      The rejected branch exists (alt / else)
+
+From business to code with AI · 19
+YOUR TURN · 12 MINUTES · PHONES
+
+Cinema Ticket Booking
+
+The scenario                                     Do these in order
+
+Classes: Customer, Movie, Showtime,              1 Type prompt 1 (next slide) into your AI
+Ticket.                                          2 Paste the code at mermaid.live: class
+                                                 diagram
+A Showtime shows one Movie. A Movie has          3 Type prompt 2: sequence diagram,
+many Showtimes. A Customer books                 render it
+Tickets. Each Ticket is for one Showtime         4 Compare with the checklist
+and has a seat. If the seat is free a ticket is  5 Write down ONE mistake the AI made
+issued, otherwise the booking is refused.
+
+From business to code with AI · 20
+YOUR TURN · PROMPT 1 OF 2
+
+Cinema: class diagram
+
+  Context: Cinema Ticket Booking. Classes: Customer, Movie,
+  Showtime, Ticket.
+  Task: Write a Mermaid classDiagram.
+  Input: A Showtime shows one Movie. A Movie has many Showtimes. A
+  Customer books many Tickets. Each Ticket is for one Showtime and
+  has a seat.
+  Constraints: Multiplicity on every line. Methods:
+  Customer.bookTicket, Showtime.isSeatFree. No other classes.
+  Output: ONLY the Mermaid code, in one code block.
+
+Type it, send it, copy only the code block, paste at mermaid.live.
+
+From business to code with AI · 21
+YOUR TURN · PROMPT 2 OF 2
+
+Cinema: sequence diagram
+
+  Context: Cinema Ticket Booking. Participants: Customer,
+  Showtime, Ticket.
+  Task: Write a Mermaid sequenceDiagram.
+  Input: 1 Customer calls bookTicket(seat) on Showtime. 2 Showtime
+  checks isSeatFree(seat). 3 If free: Ticket is created and
+  returned to the Customer. 4 If taken: seatTaken() is returned.
+  Constraints: Use alt / else. Dashed arrows for answers.
+  Output: ONLY the Mermaid code, in one code block.
+
+Paste your class diagram into the chat first if the AI forgot it.
+
+From business to code with AI · 22
+ANSWER KEY · 1 OF 2
+
+Cinema: class diagram
+
+  Is there a Showtime class?        Movie to Showtime is 1 to  Multiplicities on every line?
+                                    many?
+From business to code with AI · 23
+ANSWER KEY · 2 OF 2
+
+Cinema: sequence diagram
+
+                                    Check it
+
+                                      Seat taken branch exists
+
+                                      Answers are dashed arrows
+
+                                      bookTicket and isSeatFree match the class
+                                      diagram
+
+From business to code with AI · 24
+SPOT THE AI'S MISTAKES · 1 OF 2 · CLICK TO REVEAL
+
+This class diagram has four problems
+
+1 Plain association                 2 No price                   3 Customer 1 to 1       4 Items 0..*
+
+Order and OrderItem: items          OrderItem has no unitPrice.  A customer places many  An order needs at least one
+cannot live without the order.      The price at purchase time   orders: 1 to 0..*.      item: 1..*.
+Composition.                        must live on the item.
+
+From business to code with AI · 25
+SPOT THE AI'S MISTAKES · 2 OF 2 · CLICK TO REVEAL
+
+This sequence diagram has three problems
+
+                                                                       1 Wrong order
+
+                                                                       assign(order) comes BEFORE confirmOrder. The
+                                                                       restaurant must confirm first.
+
+                                                                       2 Reversed arrow
+
+                                                                       The answer true goes Order to Restaurant. It
+                                                                       must go Restaurant to Order.
+
+Lesson: asking the same AI "is this correct?" is not enough. Check it  3 No reject branch
+against the use case.
+                                                                       Nothing shows what happens when the
+                                                                       restaurant rejects. Add alt / else.
+
+From business to code with AI · 26
+STEP 9 · DIAGRAM TO CODE
+
+P7 · Code from the diagrams (Python, one file)
+
+   Context: Python 3, standard library only, ONE file named main.py.
+   Task: Write the classes of my class diagram and a small demo.
+   Input:
+   [PASTE your class diagram code]
+   [PASTE your sequence diagram code]
+   Constraints: Class and method names exactly as in the diagrams. Order owns its
+   OrderItems. Reject unknown menu items and quantity below 1. At the bottom:
+   main() runs one successful order and one rejected order and prints the status
+   and total of each.
+   Output: ONLY the Python code, in one code block. It must run with: python
+   main.py
+
+The AI needs BOTH diagrams. Never paste only a picture and ask for the whole app.
+
+From business to code with AI · 27
+STEP 9 · THE AI'S RESULT
+
+The diagram becomes Python classes
+
+From the class diagram          main.py (real output of Prompt 7)
+class Order {                   class Order:
+
+   -String orderId                     ...
+   -String status
+   +submit() String                    def getTotal(self):
+   +getTotal() float                          return sum(i.getSubtotal() for i in self.items)
+}
+                                       def submit(self):
+Order "1" *-- "1..*" OrderItem                if not self.restaurant.confirmOrder(self):
+                                                     self.status = "REJECTED"
+Restaurant.confirmOrder(order)                elif any(c.assign(self) for c in self.restaurant.couriers):
+bool                                                 self.status = "CONFIRMED"
+DeliveryPerson.assign(order)                  else:
+bool                                                 self.status = "WAITING_FOR_COURIER"
+                                              return self.status
+
+  Same names as the diagram: submit, getTotal, confirmOrder, assign. The sequence diagram's alt / else became if / elif
+  / else.
+
+From business to code with AI · 28
+STEP 9 · RUN IT
+
+It runs, and the tests pass
+
+Terminal (real output)                   Two orders = two branches
+
+$ python main.py                           Sara-1: Margherita x2 + Cola = 175. The
+Sara-1 CONFIRMED total 175 courier Omar    restaurant confirms, Omar is assigned:
+Sara-2 REJECTED                            CONFIRMED.
+
+$ python -m unittest                     Sara-2: Sushi is not on the menu. The
+......                                   restaurant rejects: REJECTED.
+Ran 6 tests in 0.000s
+OK                                       These are the two branches of the sequence
+                                         diagram.
+
+Do not trust, run. If your code does not run: paste the error back into the AI and ask it to fix it.
+
+From business to code with AI · 29
+DOCKER · WHY TWO SERVICES
+
+A sequence arrow becomes an HTTP call
+
+In the diagram         In Docker
+Order -> Restaurant :  order-service sends POST /confirm to
+confirmOrder(order)    restaurant-service over the network
+
+  Browser / curl -> order container (port 5000)
+  order container --HTTP POST /confirm--> restaurant container (port
+  5001)
+
+                                 <---- confirmed / rejected ------
+
+  Three meanings of localhost: on your laptop it is your laptop. Inside order it is the order
+  container. Inside restaurant it is the restaurant container.
+
+From business to code with AI · 30
+DOCKER · WITHOUT COMPOSE · EXPERIMENT B
+
+Run both containers and watch it fail
+
+Commands                                   Real output
+
+$ docker run -d --name restaurant \        {"error":"restaurant service
+       foodnow-restaurant:v5               unreachable",
+                                           "tried":"http://restaurant:5001"}
+$ docker run -d --name order -p 5000:5000
+\                                          Browser:
+                                           localhost:5000/demo/confirmed
+       -e                                  shows the same error
+RESTAURANT_URL=http://restaurant:5001 \
+
+       foodnow-order:v5
+$ curl -X POST localhost:5000/orders ...
+
+Why? Both containers run, but each is isolated. Without a shared network, the name
+restaurant means nothing.
+
+From business to code with AI · 31
+DOCKER · WITHOUT COMPOSE · EXPERIMENT C
+
+Create a network, run both on it
+
+Commands                                     Real output
+$ docker network create foodnow-net          {"deliveryPerson":"Omar","orderId":"O1",
+$ docker run -d --name restaurant \          "status":"CONFIRMED","total":175}
+
+       --network foodnow-net foodnow-        {"orderId":"O2","reason":
+restaurant:v5                                "not on menu: ['Sushi']",
+$ docker run -d --name order \               "status":"REJECTED"}
+
+       --network foodnow-net -p 5000:5000 \
+       -e
+RESTAURANT_URL=http://restaurant:5001 \
+       foodnow-order:v5
+
+--network                           -e                        -p
+
+Containers on one network find      Environment variable: no  Only order is open to the
+each other by name.                 address hard-coded.       outside.
+
+From business to code with AI · 32
+DOCKER · OPEN IT IN THE BROWSER
+
+Open http://localhost:5000 and click
+
+Link     What you see
+
+/        A page with clickable links
+
+/health  Which restaurant URL this container uses
+
+/menu    {"menu":{"Cola":15,"Margherita":80,"Pepperoni":95},"restaurant":"Pizza
+         Corner"}
+
+/demo/confirmed {"deliveryPerson":"Omar","orderId":"O1","status":"CONFIRMED","total":175}
+
+/demo/rejected {"orderId":"O2","reason":"not on menu: ['Sushi']","status":"REJECTED"}
+
+If a link says restaurant service unreachable, the containers cannot find
+each other. That is experiment B in the browser.
+
+From business to code with AI · 33
+DOCKER · WITH COMPOSE
+
+The same thing in one file
+
+compose.yaml                                                Without        With compose
+                                                            compose
+services:
+   restaurant:                                    Network   by hand        automatic
+       build: ./restaurant-service                Start
+       healthcheck: { ... }                                 2 long commands docker compose
+   order:                                         Stop                                  up
+       build: ./order-service
+       ports: ["5000:5000"]                       Config    remove all     docker compose
+       environment:                               lives in                 down
+          RESTAURANT_URL: http://restaurant:5001
+       depends_on:                                          shell history  a file in Git
+          restaurant:
+              condition: service_healthy
+
+                                                  The service name restaurant becomes the
+                                                  host name. The healthcheck makes order wait
+                                                  until the restaurant is ready.
+
+From business to code with AI · 34
+HOME TASK · IN TEAMS
+
+The same chain for your team business
+
+What you submit (core)                           Bonus
+
+GitHub repo with: README.md, 1_requirements.md,  test_main.py with unit tests. A
+2_use_cases.md, 3_candidate_classes.md,          traceability table.
+4_class_diagram.md, 5_sequence_diagram.md,
+main.py, 6_ai_journal.md
+
+Teams of 2 or more                               Not allowed
+
+One public repo per team. Your team number,      FoodNow and Cinema (done in class).
+business and twist rule are written on the       Everything else comes from the board.
+board, for example "Library: a member can
+borrow at most 3 books".
+
+  Run main.py in an online Python runner (for example online-python.com) or GitHub
+  Codespaces, and paste the output into 6_ai_journal.md.
+
+From business to code with AI · 35
+HOME TASK · WORKING AS A TEAM
+
+Branch, pull request, review, conflict
+
+1 Leader                                             2 Everyone
+
+New public repo on GitHub. Settings, Collaborators,  Open README.md, pencil icon, replace UNCLAIMED
+add the team. Edit README.md: business, twist        with your name. Commit changes, Create a new
+rule, team, and this exact line: Conflict Drill:     branch, Propose changes, Create pull request.
+UNCLAIMED
+
+3 Review                                             4 Conflict
+
+Open a teammate's pull request, Files changed,       Merge the first PR. The next one says This branch
+write one real comment (not just ok).                has conflicts: Resolve conflicts, keep ALL names on
+                                                     the line, Mark as resolved, Commit merge.
+
+Then each member adds their own files on their own branch with their own PR. Email: repo link,
+names and IDs. Subject: [Design Task] Team XX - Business
+
+From business to code with AI · 36
+HOME TASK · WHICH PROMPTS
+
+Reuse the same prompts, change the business
+
+Step                                Prompt  Change
+Requirements                        P1      Your 5 to 7 requirements
+Use cases                           P2, P3  Actors and requirements of your business
+Candidate classes                   P4      Label Explicit / Inferred / Rejected, with evidence
+Class diagram                       P5      Your classes and relationships
+Sequence diagram                    P6      Your main flow, with alt / else
+Code                                P7      Paste YOUR two diagrams. Run it!
+Check                               P8      Optional: find mismatches between the diagrams
+
+Keep the journal as you go: every time the AI is wrong, write what it said, why it was wrong, how you noticed.
+
+From business to code with AI · 37
+WRAP-UP
+
+Three things to remember
+
+ 1 AI drafts, you review. Check against the step before.
+ 2 Every artifact feeds the next: requirements, use cases,
+ classes, diagrams, code.
+ 3 Run the code. A diagram that looks right can still be wrong.
+
+Next: your team, your business, your repo.
+
+From business to code with AI · 38
+

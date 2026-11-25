@@ -1,0 +1,413 @@
+                                                                     Software Design & Architecture | Lab: Prompt Engineering
+
+           SOFTWARE DESIGN & ARCHITECTURE
+
+ Lab 2: Prompt Engineering
+
+AI-Assisted Software Design and Development
+
+ Duration   Guided Lab                                        Student Tasks
+75 minutes  45 minutes                                          30 minutes
+
+Lab Goal
+
+Learn how to communicate software-engineering tasks to a Generative AI system using clear,
+structured prompts, then evaluate and improve the generated output. The objective is not just to
+obtain an answer, but to obtain an answer that is useful, constrained, and verifiable.
+
+            Faculty of Computing and Artificial Intelligence
+
+            1
+                                                     Software Design & Architecture | Lab: Prompt Engineering
+
+1. Learning Outcomes
+
+By the end of this lab, students should be able to:
+
+ Explain why prompt quality affects the usefulness and reliability of AI-generated software
+
+     artifacts.
+ Write a structured prompt containing context, task, input, constraints, and expected output.
+ Use examples and step-by-step decomposition to improve an AI response when appropriate.
+ Iteratively refine a prompt instead of accepting the first response.
+ Critique AI-generated code or design output for correctness, missing assumptions, and
+
+     unnecessary complexity.
+ Apply prompting to common Software Design & Architecture activities such as requirements
+
+     analysis, class design, refactoring, and test generation.
+
+2. Lab Schedule (75 minutes)
+
+Time   Duration                                      Part                  Focus
+                                                     Introduction
+00-05  5 min                                                               What prompt
+                                                                           engineering is and
+                                                                           why it matters in
+                                                                           software engineering
+
+05-15  10 min                                        Prompt Anatomy        Context, Task, Input,
+15-30  15 min                                                              Constraints, Output
+30-45  15 min
+                                                     Prompting Techniques  Specificity, examples,
+                                                                           decomposition,
+                                                                           iteration, verification
+
+                                                     Instructor Demo       Improve a weak
+                                                                           software-design
+                                                                           prompt and critique
+                                                                           the generated result
+
+45-75  30 min                                        Student Tasks         Three short hands-on
+                                                                           activities
+
+3. What Is Prompt Engineering?
+
+A prompt is the instruction and information given to a Generative AI model. Prompt engineering is
+the practice of designing that input so the model has enough information to produce a useful output
+in the required form.
+
+  Key idea
+
+                                                                       2
+                                                                                                    Software Design & Architecture | Lab: Prompt Engineering
+
+An AI model does not automatically know your assignment requirements, codebase rules, design
+constraints, audience, or preferred output format. If those details matter, make them explicit.
+
+Why does this matter in Software Design & Architecture?
+
+ The same vague request can produce several very different designs.
+ Generated code may compile while still violating requirements or design principles.
+ Architecture decisions involve trade-offs; the prompt should expose the relevant constraints.
+ Structured output makes AI results easier to review, compare, test, and convert into diagrams or
+
+     code.
+ The engineer remains responsible for validation. AI output should be treated as a proposal, not
+
+     as ground truth.
+
+4. Anatomy of a Strong Prompt
+
+For this course, use the following five-part structure as a practical starting point. Not every prompt
+needs every part, but the structure helps prevent missing information.
+
+Part                           Purpose                          Example
+
+1. Context / Role              What situation is the model      You are reviewing the design
+
+                               working in? What system, user, of a small online bookstore
+
+                               or perspective matters?          application.
+
+2. Task                        State the exact action you       Identify candidate classes and
+                               want. Prefer one clear goal per  their responsibilities.
+                               prompt.
+
+3. Input                       Provide the requirements,        Customers can search books,
+                               code, diagram, error, or data    add books to a cart, place an
+                               the model must work from.        order, and pay online.
+
+4. Constraints                 Specify rules, scope,            Use basic OOP; do not
+                               assumptions, technologies,       introduce design patterns
+                               exclusions, or quality           unless they solve a clear
+                               requirements.                    problem.
+
+ 5. Expected Output            Tell the model how to present    Return a table: Class |
+                               the answer.                      Responsibility | Important
+Weak prompt:                                                    attributes | Key methods.
+
+  Design an online bookstore.
+
+Improved prompt:
+
+                                        3
+                                                                                                     Software Design & Architecture | Lab: Prompt Engineering
+You are assisting with the object-oriented design of a small online bookstore.
+
+Task: Identify the main domain classes and their responsibilities.
+
+Requirements:
+- A customer can search for books.
+- A customer can add books to a shopping cart.
+- A customer can place an order and pay online.
+- The store tracks book title, author, price, and stock quantity.
+
+Constraints:
+- Keep the design suitable for undergraduate OOP level.
+- Do not add classes unless they have a clear responsibility.
+- State any assumption you need to make.
+
+Output: Return a table with Class, Responsibility, Important Attributes, and Key Methods. After the table, list at
+most three important relationships between the classes.
+
+5. Practical Prompting Techniques
+
+5.1 Be specific, not merely long
+
+A good prompt contains relevant information. Adding unrelated detail does not automatically
+improve the response.
+Vague:
+
+  Write good Java code for a library system.
+
+Specific:
+
+  Write a Java Book class for a library system. Include isbn, title, author, and availability. Use private fields, a
+  constructor, getters, and a checkout() method that prevents checkout when the book is already unavailable. Do
+  not add persistence or UI code.
+
+5.2 Ask for a clear output format
+
+A requested format makes the answer easier to inspect and reuse. Useful formats include tables,
+numbered steps, JSON, code blocks, PlantUML/Mermaid text, test cases, or a fixed template.
+
+Instead of...                      Ask for...
+
+Explain the classes.               Return a table: Class | Responsibility | Main
+                                   relationships.
+
+Review this code.                  List issues under Correctness, Design,
+                                   Readability, and Testability.
+
+Give me tests.                     Return test cases with Name, Scenario, Input,
+                                   Expected Result, and reason.
+
+                      4
+                                                                                                        Software Design & Architecture | Lab: Prompt Engineering
+
+5.3 Use examples when the required style is hard to describe
+
+A small example can demonstrate the expected pattern. This is often called few-shot prompting. Use
+it when consistency of format or classification matters.
+
+Example:
+
+  Classify each requirement as Functional or Non-functional.
+  Example: "The response time shall be below 2 seconds." -> Non-functional
+  Example: "The user can reset a forgotten password." -> Functional
+
+  Now classify:
+  1. The system shall allow a customer to cancel an unpaid order.
+  2. The service shall support 5,000 concurrent users.
+
+5.4 Decompose complex work
+
+Instead of requesting a complete architecture, code, tests, and deployment plan in one prompt,
+divide the work into reviewable stages.
+
+1. Extract the important requirements and assumptions.
+2. Identify major responsibilities/components.
+3. Propose relationships and explain the reason for each.
+4. Generate the requested diagram or code.
+5. Review the result against the original requirements.
+
+5.5 Iterate: prompt engineering is a conversation
+
+The first answer is often a draft. Use targeted follow-up prompts to improve it.
+ "You introduced a PaymentManager and PaymentService with overlapping responsibilities.
+
+     Compare them and simplify the design."
+ "Check the design again against Requirement 3. Which class is responsible for stock validation?"
+ "The solution is too complex for a small application. Reduce the number of classes while
+
+     preserving the requirements."
+ "Do not rewrite everything. Change only the part related to order cancellation."
+
+5.6 Ask the model to expose assumptions and uncertainty
+
+Useful verification prompt:
+
+  Before finalizing the answer, list the assumptions you made because the requirements were incomplete. Mark
+  any recommendation that depends on one of those assumptions.
+
+6. Never Skip Verification
+
+Prompt engineering improves the chance of getting useful output, but it does not guarantee
+correctness. Review AI output as you would review work from another developer.
+
+Check                          Question to ask
+
+                            5
+Correctness         Software Design & Architecture | Lab: Prompt Engineering
+Completeness
+Consistency   Does the output satisfy the stated requirement?
+Simplicity    Are there factual, logical, or syntax errors?
+Traceability
+Testability   Did it ignore any requirement, edge case, or
+              requested output field?
+
+              Do names, relationships, assumptions, and
+              behaviors agree with one another?
+
+              Did the model invent unnecessary classes,
+              layers, patterns, or technologies?
+
+              Can each major design decision be connected to
+              a requirement or constraint?
+
+              Can the proposed behavior be checked with a
+              test or observable result?
+
+Important
+
+Do not use "Is this correct?" as your only verification method. The same model can confidently
+approve its own mistake. Prefer concrete checks against requirements, executable tests,
+documentation, or human review.
+
+7. Instructor Demonstration (15 minutes)
+
+Use the following mini-scenario to demonstrate how a prompt evolves from vague to structured,
+then how the AI output is reviewed.
+
+Scenario: Parking Reservation System
+
+ A driver can view available parking spots.
+ A driver can reserve an available spot.
+ A reservation has a start time and end time.
+ The system must not allow two overlapping reservations for the same spot.
+Step 1 - Start intentionally weak:
+
+  Give me classes for a parking app.
+
+Discuss: What information is missing? What could the model invent? How would two different
+students get very different answers?
+Step 2 - Improve the prompt:
+
+  You are helping design the domain model for a simple parking reservation system.
+
+  Requirements:
+  - A driver can view available parking spots.
+  - A driver can reserve an available spot.
+  - A reservation has a start time and an end time.
+
+                                                                       6
+                                                                   Software Design & Architecture | Lab: Prompt Engineering
+
+- Two reservations for the same spot must not overlap.
+
+Task: Propose the minimum set of domain classes needed for these requirements.
+Constraints:
+- Use object-oriented design.
+- Keep the solution simple; no database, UI, framework, or design-pattern classes.
+- Do not create a class unless you can state its responsibility.
+
+Output:
+1. Table: Class | Responsibility | Key data | Key operations
+2. Up to four class relationships with multiplicities if relevant
+3. Assumptions made
+
+Step 3 - Critique the AI answer
+
+Do not focus on whether the class names exactly match an expected answer. Focus on whether the
+responsibilities make sense and the requirements are represented.
+
+ Where is the no-overlap rule enforced?
+ Has the model introduced unnecessary Manager/Service/Repository classes despite the
+
+     constraint?
+ Can a Reservation exist without a Driver and a ParkingSpot? What relationship does the answer
+
+     imply?
+ Are startTime and endTime represented in the appropriate class?
+ Did the model explicitly state assumptions instead of silently inventing requirements?
+Step 4 - Follow-up refinement:
+
+  The design contains both ReservationManager and ReservationService, but neither is required by the given
+  problem. Re-evaluate the design using the "minimum set of domain classes" constraint. Remove unnecessary
+  classes and explain each removal in one sentence.
+
+                                                        7
+                                                                                                        Software Design & Architecture | Lab: Prompt Engineering
+
+8. Student Hands-On Tasks (30 minutes)
+
+  Working rule
+  You may use any approved Generative AI assistant. Save the prompts you used and the relevant
+  outputs. Your goal is to demonstrate improvement and evaluation - not simply to obtain the
+  longest answer.
+
+Task 1 - Repair a Weak Prompt (8 minutes)
+
+You are given the following weak prompt:
+Original prompt:
+
+  Make a class diagram for an e-commerce system.
+
+Rewrite it using the five-part structure from this lab. Your improved prompt must include the
+following requirements:
+ A customer can add products to a cart.
+ A customer can place an order from the cart.
+ Each order contains one or more order items.
+ Each order item stores the product, quantity, and price at purchase time.
+ The output should be suitable for conversion to a UML class diagram later.
+Deliverable: your improved prompt. Under it, write one sentence explaining the most important
+improvement you made.
+
+Task 2 - Prompt, Generate, Critique, Refine (14 minutes)
+
+Use the scenario below.
+
+  Scenario: Course Registration
+  A student can browse offered courses and register for a course. Each course has a maximum
+  capacity. A student cannot register twice for the same course. A course registration records the
+  student, course, and registration date.
+
+6. Write a structured prompt asking the AI to propose a small OOP domain model. Ask for classes,
+     responsibilities, key attributes/methods, and relationships.
+
+7. Run the prompt.
+8. Critique the answer using at least three checks from Section 6 (for example: correctness,
+
+     completeness, simplicity).
+9. Write one follow-up prompt that fixes the most important problem you found.
+10. Record one meaningful difference between the original and refined answer.
+Deliverable: Initial prompt + three critique points + refinement prompt + one observed
+improvement.
+
+                                                                       8
+                                              Software Design & Architecture | Lab: Prompt Engineering
+
+Task 3 - Constraint Challenge (8 minutes)
+
+An AI assistant generated a solution for the course-registration scenario containing these classes:
+
+Generated proposal
+
+Student, Course, Registration, RegistrationManager, RegistrationService, CourseRepository,
+StudentRepository, RegistrationFactory, CapacityValidator, NotificationService
+
+Without assuming that all these classes are wrong, write a prompt that asks the AI to simplify the
+design for the given requirements. Your prompt must force the AI to justify every class it keeps or
+removes.
+
+Your prompt must include these constraints:
+ Focus on the domain model only.
+ Do not add database/persistence or notification requirements that were not provided.
+ Prefer the smallest design that satisfies the requirements.
+ For each class, return KEEP or REMOVE and one-sentence justification.
+Deliverable: the prompt and the final KEEP/REMOVE result you agree with. Be prepared to defend
+one decision.
+
+9. Wrap-Up Discussion (if time remains)
+
+ Which prompt change had the largest effect on the quality of the answer?
+ Did adding more detail always improve the answer? Why or why not?
+ What kinds of software-engineering outputs are easy to verify? Which are harder?
+ What information should never be omitted when asking AI to modify an existing codebase or
+
+     architecture?
+
+10. Prompt Checklist
+
+Before sending an important software-engineering prompt, quickly check:
+ Is the task specific?
+ Did I provide the necessary context/input?
+ Did I state important constraints and exclusions?
+ Did I request a useful output format?
+ Did I ask for assumptions when requirements are incomplete?
+ Can I verify the result against requirements, tests, or other evidence?
+ If the answer is poor, can I identify exactly what to refine?
+
+                                           9
+
