@@ -64,12 +64,24 @@ erDiagram
     decimal minimum_payment
     decimal maximum_payment
   }
+  QUOTE {
+    uuid quote_id PK
+    uuid customer_user_id FK
+    uuid service_id FK
+    varchar input_fingerprint
+    decimal bill_amount
+    decimal fee_amount
+    decimal total_amount
+    timestamp expires_at
+    timestamp created_at
+  }
   PAYMENT {
     uuid payment_id PK
     uuid customer_user_id FK
     uuid agent_user_id FK "nullable"
     uuid service_id FK
     varchar reference UK
+    uuid quote_id FK "unique"
     varchar biller_reference
     decimal bill_amount
     decimal fee_amount
@@ -78,6 +90,15 @@ erDiagram
     varchar status
     timestamp created_at
     timestamp updated_at
+  }
+  BILLER_JOB {
+    uuid job_id PK
+    uuid payment_id FK
+    varchar job_type "SUBMIT or REQUERY"
+    int attempt_number
+    timestamp run_at
+    varchar status
+    timestamp claimed_at
   }
   IDEMPOTENCY_RECORD {
     uuid idempotency_id PK
@@ -210,8 +231,14 @@ erDiagram
   BILLER ||--o{ RECONCILIATION_BATCH : supplies
   RECONCILIATION_BATCH ||--|{ RECONCILIATION_LINE : contains
   PAYMENT o|--o{ RECONCILIATION_LINE : matched_by
+  USER_ACCOUNT ||--o{ QUOTE : requests
+  BILLER_SERVICE ||--o{ QUOTE : quoted_for
+  QUOTE ||--o| PAYMENT : confirmed_as
+  PAYMENT ||--o{ BILLER_JOB : schedules
 
   %% Constraints: money columns use exact NUMERIC/DECIMAL(12,2), never FLOAT.
   %% Idempotency key is unique per user; biller service and field codes are unique in scope.
   %% A payment state change appends history. Ledger rows are immutable; each money movement
   %% must have an audit record. Available and held balances are sums by ledger bucket.
+  %% A payment references exactly one stored quote; the quoted amount, fee and total are
+  %% copied from it and never taken from the client. Biller jobs are claimed once.
