@@ -25,10 +25,11 @@ sequenceDiagram
   Gateway-->>Payment: amount due
   Payment->>Fees: calculate fee for biller and amount
   Fees-->>Payment: fee
-  Payment-->>API: quote(amount, fee, total, expiry)
+  Payment->>Payment: store quote snapshot (service, input fingerprint, amount, fee, total, expiry)
+  Payment-->>API: quote(quoteId, amount, fee, total, expiry)
   API-->>Customer: show amount, fee, and total
 
-  Customer->>API: confirm quote with idempotency key
+  Customer->>API: confirm quoteId with idempotency key
   API->>Payment: create payment request
   Payment->>Payment: look up customer key and request fingerprint
   alt Same key and same request already exists
@@ -38,9 +39,9 @@ sequenceDiagram
     Payment-->>API: reject with conflict
     API-->>Customer: key cannot be reused for different payment data
   else New idempotency key
-    Payment->>Payment: create payment in Initiated; retain inquiry fee and total
+    Payment->>Payment: load stored quote; reject if expired or mismatched; create payment in Initiated with quoted fee and total
     Payment->>Catalog: recheck biller is active
-    Payment->>Fraud: check blocked status, velocity, and daily limit
+    Payment->>Fraud: check blocked status, velocity, single-payment min/max (5 to 10,000 EGP), and daily limit
     alt Fraud or limit check fails
       Fraud-->>Payment: rejection reason
       Payment->>Payment: Initiated to Rejected
@@ -55,7 +56,8 @@ sequenceDiagram
         API-->>Customer: insufficient funds
       else Funds reserved
         Ledger-->>Payment: hold created and ledger entries recorded
-        Payment->>Payment: Initiated to FundsHeld to SentToBiller
+        Payment->>Payment: Initiated to FundsHeld; commit state, hold and biller-submit job in one transaction
+        Payment->>Payment: FundsHeld to SentToBiller when a worker claims the job and sends
         Payment->>Gateway: submit bill amount and unique reference
         Gateway->>Adapter: translate common payment request
         Adapter->>Biller: biller-specific payment
@@ -102,6 +104,7 @@ sequenceDiagram
           Payment->>Payment: SentToBiller to Unknown; keep hold
           Payment->>Notify: publish processing event
           Notify-->>Customer: payment is being processed
+          Payment->>Payment: schedule 3 durable re-query jobs (1, 5, 15 min); each is claimed once
           loop Up to 3 status re-queries after 1, 5, and 15 minutes
             Payment->>Gateway: re-query biller by unique reference
             Gateway->>Adapter: translate status request

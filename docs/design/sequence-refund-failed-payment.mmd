@@ -14,7 +14,7 @@ sequenceDiagram
   Payment->>Payment: transition to Failed and record reason
   Payment->>Ledger: release the payment hold once
   Ledger->>Ledger: append HELD debit and AVAILABLE credit entries
-  Ledger-->>Payment: hold released; balances derived from ledger
+  Ledger-->>Payment: hold released&#59; balances derived from ledger
   Payment->>Payment: transition Failed to Refunded
   Payment->>History: append Refunded state and timestamp
   Payment->>Notify: publish failure and release event
@@ -24,7 +24,7 @@ sequenceDiagram
     Biller->>Payment: duplicate failure event
     Payment->>History: check current state and release ledger reference
     History-->>Payment: already Refunded
-    Payment-->>Biller: acknowledge duplicate; do not release twice
+    Payment-->>Biller: acknowledge duplicate&#59; do not release twice
   end
 
-  Note over Payment,Ledger: If release cannot commit, roll back the transaction and retry; do not mark Refunded before the ledger release succeeds.
+  Note over Payment,Ledger: If release cannot commit, roll back the transaction and retry&#59; do not mark Refunded before the ledger release succeeds.
