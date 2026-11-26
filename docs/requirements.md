@@ -5,8 +5,8 @@
 | **Project** | PayLink: bill-payment and wallet backend |
 | **Phase** | 1: Requirements, design, DevOps foundation |
 | **Version** | 1.0 |
-| **Team / authors** | _(fill in)_ |
-| **Product lead (Phase 1)** | _(fill in)_ |
+| **Team / authors** | Seif Mohamed (team leader), Nada Mostafa, Ahmed Tamer |
+| **Product lead (Phase 1)** | Ahmed Tamer |
 
 ---
 
@@ -609,13 +609,15 @@ Each requirement is measurable.
 2. For the ElectroCo v2 request signing, is HMAC-SHA256 with a shared secret acceptable in the mock?
 3. Can the "simulated card" gateway be an internal module, or must it be a separate mock container?
 4. Is a simple message broker (for example RabbitMQ or Redis streams) acceptable for the event-driven evolution?
-5. Which language and framework are expected to be declared in Phase 1? _(Team decision: fill in.)_
+5. Which language and framework are expected to be declared in Phase 1? Decided by the team:** Spring Boot (Java 25, Maven), PostgreSQL 17, Docker Compose. Fixed for Phase 2, as the brief requires.
 
-### 8.3 AI-assisted questions and corrections _(complete from your prompt log)_
+### 8.3 AI-assisted questions and corrections
 
 | Prompt | What the AI got wrong or asked | What we changed |
 |---|---|---|
-| _(fill in)_ | _(for example: AI allowed Completed to Refunded directly)_ | _(for example: separate reversal flow, D-01)_ |
+| Testing, initial prompt (2026-11-24) | Used `@SpringBootTest`, which starts the Spring context. That is an integration test, not the requested unit test. | Re-prompted to forbid `@SpringBootTest` and use reflection on `@SpringBootApplication`. Added as `PaylinkApplicationAnnotationTests`. |
+| CI/CD, initial prompt (2026-11-24) | The workflow did not state the Java version, use the Maven Wrapper, run on pull requests, cache dependencies or build the Docker image. | Re-prompted with Java 25, `./mvnw -B verify`, push and pull_request triggers, Maven caching and a local Docker build. |
+| Design, diagram source (2026-11-25) | The diagrams omit the server-stored quote snapshot (D-12, US-08), the durable biller-submit and retry job (US-09, US-13) and the 5 to 10,000 EGP amount check (FR-18) in the pay-bill sequence. The class diagram shows Payment to IdempotencyRecord as 0..1 while the ER diagram shows exactly 1. The use-case diagram has no admin approval of a verification upgrade (US-02, D-02). | Found in team review. Corrections to the diagrams are listed as open and will be made in a follow-up change. |
 
 ---
 
@@ -638,6 +640,6 @@ Each requirement is measurable.
 
 | Role | Name | Date |
 |---|---|---|
-| Product lead | | |
-| Quality and DevOps lead | | |
-| Architecture lead | | |
+|| Product lead | Ahmed Tamer | 2026-11-26 |
+| Quality and DevOps lead | Seif Mohamed | 2026-11-26 |
+| Architecture lead | Nada Mostafa | 2026-11-26 |

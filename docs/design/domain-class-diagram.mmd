@@ -54,6 +54,20 @@ classDiagram
     +String requestFingerprint
     +Instant createdAt
   }
+  class Quote {
+    +UUID id
+    +String inputFingerprint
+    +Money billAmount
+    +Money feeAmount
+    +Money totalAmount
+    +Instant expiresAt
+  }
+  class BillerJob {
+    +JobType type
+    +int attemptNumber
+    +Instant runAt
+    +JobStatus status
+  }
   class Biller {
     +String code
     +String name
@@ -150,7 +164,7 @@ classDiagram
   Wallet "1" --> "0..*" FundsHold : holds funds
   Customer "0..*" --> "1" LimitRule : uses by verification level
   Payment "1" --> "0..*" LedgerEntry : causes money movements
-  Payment "1" --> "0..1" IdempotencyRecord : keyed by
+  Payment "1" --> "1" IdempotencyRecord : keyed by
   UserAccount "1" --> "0..*" IdempotencyRecord : submits
   Biller "1" --> "1..*" BillerService : offers
   BillerService "1" *-- "0..*" ServiceInputField : defines
@@ -171,3 +185,7 @@ classDiagram
   BillerGateway <|.. ElectroCoAdapter
   BillerGateway <|.. AquaCoAdapter
   BillerGateway <|.. TopUpNetAdapter
+  UserAccount "1" --> "0..*" Quote : requests
+  BillerService "1" --> "0..*" Quote : quoted for
+  Quote "1" --> "0..1" Payment : confirmed as
+  Payment "1" --> "0..*" BillerJob : schedules submit and re-query
