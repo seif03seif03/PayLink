@@ -15,11 +15,6 @@ RUN --mount=type=cache,target=/root/.m2 ./mvnw -B package -DskipTests
 
 # Keep the runtime image free of the JDK, Maven, and source code.
 FROM eclipse-temurin:25-jre AS runtime
-
-RUN apt-get -o Acquire::Retries=5 update \
-    && apt-get -o Acquire::Retries=5 install -y --no-install-recommends curl \
-    && rm -rf /var/lib/apt/lists/*
-
 WORKDIR /app
 
 COPY --from=build --chown=10001:10001 /app/target/*.jar /app/app.jar
