@@ -34,29 +34,29 @@ sequenceDiagram
   Payment->>Payment: look up customer key and request fingerprint
   alt Same key and same request already exists
     Payment-->>API: return original payment and current state
-    API-->>Customer: original result; no second charge
+    API-->>Customer: original result&#59; no second charge
   else Same key with different request data
     Payment-->>API: reject with conflict
     API-->>Customer: key cannot be reused for different payment data
   else New idempotency key
-    Payment->>Payment: load stored quote; reject if expired or mismatched; create payment in Initiated with quoted fee and total
+    Payment->>Payment: load stored quote&#59; reject if expired or mismatched&#59; create payment in Initiated with quoted fee and total
     Payment->>Catalog: recheck biller is active
     Payment->>Fraud: check blocked status, velocity, single-payment min/max (5 to 10,000 EGP), and daily limit
     alt Fraud or limit check fails
       Fraud-->>Payment: rejection reason
       Payment->>Payment: Initiated to Rejected
-      Payment-->>API: Rejected; no hold and no biller call
+      Payment-->>API: Rejected&#59; no hold and no biller call
       API-->>Customer: clear rejection reason
     else Fraud and limit checks pass
       Payment->>Ledger: atomically reserve total (bill amount plus fee)
       alt Wallet has insufficient available funds
-        Ledger-->>Payment: reserve refused; no ledger change
+        Ledger-->>Payment: reserve refused&#59; no ledger change
         Payment->>Payment: Initiated to Rejected
-        Payment-->>API: insufficient funds; no biller call
+        Payment-->>API: insufficient funds&#59; no biller call
         API-->>Customer: insufficient funds
       else Funds reserved
         Ledger-->>Payment: hold created and ledger entries recorded
-        Payment->>Payment: Initiated to FundsHeld; commit state, hold and biller-submit job in one transaction
+        Payment->>Payment: Initiated to FundsHeld&#59; commit state, hold and biller-submit job in one transaction
         Payment->>Payment: FundsHeld to SentToBiller when a worker claims the job and sends
         Payment->>Gateway: submit bill amount and unique reference
         Gateway->>Adapter: translate common payment request
@@ -65,7 +65,7 @@ sequenceDiagram
           Biller-->>Adapter: confirmed
           Adapter-->>Gateway: success with reference
           Gateway-->>Payment: success
-          Payment->>Ledger: capture hold; record fee and agent commission if applicable
+          Payment->>Ledger: capture hold&#59; record fee and agent commission if applicable
           Payment->>Payment: SentToBiller to Completed
           Payment->>Notify: publish completion event
           Notify-->>Customer: send SMS and push receipt
@@ -77,34 +77,34 @@ sequenceDiagram
           Gateway-->>Payment: definitive refusal
           Note over Payment,Ledger: Failed to Refunded hold-release flow is in sequence-refund-failed-payment.mmd
         else TopUpNet accepts for asynchronous processing
-          Biller-->>Adapter: accepted; callback will follow
+          Biller-->>Adapter: accepted&#59; callback will follow
           Adapter-->>Gateway: pending result
           Gateway-->>Payment: accepted and awaiting callback
-          Payment-->>API: SentToBiller; awaiting biller result
-          API-->>Customer: payment is being processed; funds remain held
+          Payment-->>API: SentToBiller&#59; awaiting biller result
+          API-->>Customer: payment is being processed&#59; funds remain held
           Note over Biller,Callback: Minutes later, TopUpNet sends an authenticated callback with a unique event ID.
           Biller-->>Callback: paymentResult(reference, status, eventId, signature)
           Callback->>Payment: authenticate and deduplicate provider event ID
           alt Duplicate event ID or payment already terminal
-            Payment-->>Callback: acknowledge; do not apply transition twice
+            Payment-->>Callback: acknowledge&#59; do not apply transition twice
           else New callback confirms payment
-            Payment->>Ledger: capture hold; record fee and commission if applicable
+            Payment->>Ledger: capture hold&#59; record fee and commission if applicable
             Payment->>Payment: SentToBiller to Completed
             Payment->>Notify: publish completion event
             Notify-->>Customer: send SMS and push receipt
           else New callback confirms failure
             Payment->>Payment: SentToBiller to Failed
-            Payment->>Ledger: release hold once; append ledger entries
+            Payment->>Ledger: release hold once&#59; append ledger entries
             Payment->>Payment: Failed to Refunded
             Payment->>Notify: publish failure event
             Notify-->>Customer: send SMS and push with clear reason
           end
         else Live biller does not answer within 10 seconds
           Gateway-->>Payment: timeout
-          Payment->>Payment: SentToBiller to Unknown; keep hold
+          Payment->>Payment: SentToBiller to Unknown&#59; keep hold
           Payment->>Notify: publish processing event
           Notify-->>Customer: payment is being processed
-          Payment->>Payment: schedule 3 durable re-query jobs (1, 5, 15 min); each is claimed once
+          Payment->>Payment: schedule 3 durable re-query jobs (1, 5, 15 min)&#59; each is claimed once
           loop Up to 3 status re-queries after 1, 5, and 15 minutes
             Payment->>Gateway: re-query biller by unique reference
             Gateway->>Adapter: translate status request

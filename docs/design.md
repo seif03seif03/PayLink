@@ -25,6 +25,7 @@ Each file contains only its diagram source. Preview Mermaid in GitHub Markdown o
 - The class diagram distinguishes business entities from external biller adapters. The adapter interface isolates REST/JSON ElectroCo, SOAP-style XML AquaCo, and asynchronous TopUpNet protocols (FR-15, FR-32).
 - In the ER model, immutable signed ledger entries are the source for available and held balances. A hold is tracked for lifecycle operations and is reflected in ledger entries; it is not a direct balance overwrite (FR-5). EGP values use exact decimal columns; no floating-point money is modeled (NFR-8, D-17).
 - The ER diagram is a proposed logical schema that meets the brief's relational database direction. It is not a migration or a claim that these tables already exist in the code.
+- The use-case diagram follows Lab 5 Prompt 3: `flowchart LR`, actors as stadiums (`C([Customer])`), use cases as `UC1` boxes inside subgraph `PayLink`, associations as `C --- UC1`, and extra behaviour as `UC4 -.->|"«extend»"| UC3`. Admin approval of a verification upgrade extends the customer request (US-02, D-02).
 
 ## Requirement coverage
 
