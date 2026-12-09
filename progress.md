@@ -4,7 +4,7 @@
 **Branch:** `feature/seif-phase2`  
 **Last updated:** 2026-12-09  
 **Current stage:** T1.1 Payment State Machine in progress.
-**Latest commit:** Pending — T1.1 Payment State Machine implementation
+**Latest commit:** `a17102d` — Add payment state machine
 **Verification:** Contract sources compile with the available JDK 21. Maven wrapper bootstrap is currently failing before project compilation.
 
 ## Task board
