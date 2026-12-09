@@ -24,6 +24,7 @@ The contracts in `com.paylink.contracts` contain no Spring, JPA, repository, or 
 - `PaymentResolution.sourceEventId` is unique callback or reconciliation evidence. Payment Processing deduplicates it before changing state.
 - Publish `PaymentOutcomeEvent` only after commit. Notifications deduplicate by `eventId`, and delivery failure never changes payment state.
 - The catalog maps Ahmed's JPA entities to `BillerServiceDefinition`; it never exposes those entities across a module boundary.
+- Catalog owns complete dynamic-input validation. `InputFieldDefinition` is descriptive only; Payment Processing calls `BillerCatalogPort.validateInputs` rather than reimplementing field-length or numeric-range rules.
 
 ## Required alignment
 

@@ -12,8 +12,8 @@
 ### T0 — Shared-contract alignment
 
 - [x] **T0.1** Define dependency-free cross-module contracts. **Owner:** Seif. **Depends on:** none. **Done when:** account, wallet, audit, catalog, biller, fee, fraud, payment, and notification boundaries are documented. **Verify:** direct `javac` contract compilation (passed with JDK 21 on 2026-12-09).
-- [ ] **T0.2** Review wallet capture allocation and idempotency semantics. **Owner:** Nada + Seif. **Depends on:** T0.1. **Done when:** Nada confirms `CaptureFundsCommand` maps to immutable bill, fee, and optional commission ledger entries. **Verify:** Wallet adapter contract test.
-- [ ] **T0.3** Review catalog, gateway, callback, and reconciliation semantics. **Owner:** Ahmed + Seif. **Depends on:** T0.1. **Done when:** Ahmed confirms mapping from catalog entities and authenticated provider outcomes. **Verify:** gateway/callback contract test.
+- [ ] **T0.2** Review wallet capture allocation and idempotency semantics. **Owner:** Nada + Seif. **Depends on:** T0.1. **Done when:** Nada confirms `CaptureFundsCommand` maps to immutable bill, fee, and optional commission ledger entries. **Verify:** Wallet adapter contract test. **Progress:** review packet prepared in `docs/contract-review.md`; owner confirmation pending.
+- [ ] **T0.3** Review catalog, gateway, callback, and reconciliation semantics. **Owner:** Ahmed + Seif. **Depends on:** T0.1. **Done when:** Ahmed confirms mapping from catalog entities and authenticated provider outcomes. **Verify:** gateway/callback contract test. **Progress:** catalog mapping reviewed against `origin/feature/ahmed-phase2`; owner confirmation pending.
 
 ### T1 — Payment state machine and domain model
 
