@@ -1,6 +1,8 @@
 package com.paylink.catalog.domain;
 
 import java.math.BigDecimal;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
@@ -32,7 +34,23 @@ public class ValidationRule {
 			Integer maxLength,
 			BigDecimal minValue,
 			BigDecimal maxValue) {
-		this.regex = regex;
+		this.regex = regex == null || regex.isBlank() ? null : regex;
+		if (this.regex != null) {
+			try {
+				Pattern.compile(this.regex);
+			} catch (PatternSyntaxException exception) {
+				throw new IllegalArgumentException("regex is invalid", exception);
+			}
+		}
+		if (minLength != null && minLength < 0 || maxLength != null && maxLength < 0) {
+			throw new IllegalArgumentException("length limits must not be negative");
+		}
+		if (minLength != null && maxLength != null && minLength > maxLength) {
+			throw new IllegalArgumentException("minLength must not exceed maxLength");
+		}
+		if (minValue != null && maxValue != null && minValue.compareTo(maxValue) > 0) {
+			throw new IllegalArgumentException("minValue must not exceed maxValue");
+		}
 		this.minLength = minLength;
 		this.maxLength = maxLength;
 		this.minValue = minValue;

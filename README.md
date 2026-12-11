@@ -1,6 +1,6 @@
 # PayLink
 
-PayLink is a Java 25 Spring Boot backend for utility-bill payments from a digital wallet. This repository currently contains the Phase 1 application scaffold, Docker setup, CI workflow, and initial tests.
+PayLink is a Java 25 Spring Boot backend for utility-bill payments from a digital wallet. The `feature/ahmed-phase2` branch adds the biller catalog, provider adapters, callback/job infrastructure, and settlement reconciliation. See [Phase 2 progress](docs/phase2-progress.md) for implementation status and integration dependencies.
 
 ## Prerequisites
 
@@ -48,3 +48,36 @@ On Windows PowerShell, use:
 The [CI workflow](.github/workflows/ci.yml) runs on every push and pull request. It uses Temurin Java 25, runs `./mvnw -B verify`, and builds the Docker image without publishing it.
 
 Open the repository's **Actions** tab in GitHub to see the workflow status and logs.
+
+## Phase 2 configuration
+
+The Docker Compose app reads configuration from environment variables:
+
+| Variable | Purpose |
+|---|---|
+| `POSTGRES_PASSWORD` | PostgreSQL password; the Compose fallback is for local development only |
+| `PAYLINK_SECURITY_JWT_SECRET` | Secret used to verify JWTs and authorize admin routes |
+| `ELECTROCO_BASE_URL`, `ELECTROCO_API_TOKEN` | ElectroCo endpoint and bearer token |
+| `ELECTROCO_PROTOCOL` | `v1` or `v2`; v2 also requires `ELECTROCO_SIGNING_SECRET` |
+| `AQUACO_BASE_URL`, `AQUACO_API_TOKEN` | AquaCo endpoint and bearer token |
+| `TOPUPNET_BASE_URL`, `TOPUPNET_API_TOKEN` | TopUpNet endpoint and bearer token |
+| `TOPUPNET_CALLBACK_SECRET` | HMAC secret for TopUpNet callbacks |
+| `RECONCILIATION_SCHEDULE_ENABLED` | Opt in to nightly settlement-file processing |
+| `RECONCILIATION_DIRECTORY` | Directory containing `<BILLER>-<YYYY-MM-DD>.csv` files |
+| `BILLER_JOBS_ENABLED` | Opt in to durable submit/re-query jobs |
+
+Both scheduled integrations default to disabled. Do not enable them until the
+Payment Processing module provides the `PaymentResolutionPort`; without it,
+callbacks and jobs cannot safely resolve the payment state. Settlement CSV
+files use the header `payment_reference,biller_reference,amount,status`, with
+status values `SETTLED`, `REFUSED`, or `NOT_RECEIVED`.
+
+The project targets Java 25. When validating locally with Java 21, the compiler
+override used for this branch is:
+
+```powershell
+.\mvnw.cmd '-Dmaven.compiler.release=21' -B clean verify
+```
+
+This override is only a local compatibility check; Java 25 remains required
+for the supported build and CI.

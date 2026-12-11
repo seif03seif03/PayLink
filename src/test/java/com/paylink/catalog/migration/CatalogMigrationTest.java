@@ -29,4 +29,26 @@ class CatalogMigrationTest {
 		assertTrue(sql.contains("REFERENCES BILLER"));
 		assertTrue(sql.contains("REFERENCES BILLER_SERVICE"));
 	}
+
+	@Test
+	void followUpMigrationsDefineCatalogAuditCallbacksAndReconciliation() throws IOException {
+		String auditSql = Files.readString(
+				Path.of("src/main/resources/db/migration/V402__catalog_audit.sql"),
+				StandardCharsets.UTF_8).toUpperCase();
+		String integrationSql = Files.readString(
+				Path.of("src/main/resources/db/migration/V403__biller_callbacks_and_reconciliation.sql"),
+				StandardCharsets.UTF_8).toUpperCase();
+		String jobSql = Files.readString(
+				Path.of("src/main/resources/db/migration/V404__biller_job_queue.sql"),
+				StandardCharsets.UTF_8).toUpperCase();
+
+		assertTrue(auditSql.contains("CREATE TABLE CATALOG_AUDIT_RECORD"));
+		assertTrue(auditSql.contains("UNIQUE (OPERATION_ID)"));
+		assertTrue(integrationSql.contains("CREATE TABLE CALLBACK_EVENT"));
+		assertTrue(integrationSql.contains("CREATE TABLE RECONCILIATION_BATCH"));
+		assertTrue(integrationSql.contains("CREATE TABLE RECONCILIATION_LINE"));
+		assertTrue(integrationSql.contains("UNIQUE (BILLER_CODE, BUSINESS_DATE, FILE_HASH)"));
+		assertTrue(jobSql.contains("CREATE TABLE BILLER_JOB"));
+		assertTrue(jobSql.contains("UNIQUE (PAYMENT_REFERENCE, JOB_TYPE, ATTEMPT_NUMBER)"));
+	}
 }

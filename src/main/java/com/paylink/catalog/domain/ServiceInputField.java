@@ -1,6 +1,7 @@
 package com.paylink.catalog.domain;
 
 import java.util.UUID;
+import java.util.Objects;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
@@ -56,11 +57,14 @@ public class ServiceInputField {
 			boolean required,
 			ValidationRule validationRule,
 			int displayOrder) {
-		this.fieldName = fieldName;
-		this.label = label;
-		this.fieldType = fieldType;
+		this.fieldName = requireText(fieldName, "fieldName");
+		this.label = requireText(label, "label");
+		this.fieldType = Objects.requireNonNull(fieldType, "fieldType must not be null");
 		this.required = required;
 		this.validationRule = validationRule;
+		if (displayOrder < 0) {
+			throw new IllegalArgumentException("displayOrder must not be negative");
+		}
 		this.displayOrder = displayOrder;
 	}
 
@@ -97,6 +101,17 @@ public class ServiceInputField {
 	}
 
 	public void assignTo(BillerService billerService) {
+		Objects.requireNonNull(billerService, "billerService must not be null");
+		if (this.billerService != null && this.billerService != billerService) {
+			throw new IllegalArgumentException("input field already belongs to another service");
+		}
 		this.billerService = billerService;
+	}
+
+	private static String requireText(String value, String fieldName) {
+		if (value == null || value.isBlank()) {
+			throw new IllegalArgumentException(fieldName + " must not be blank");
+		}
+		return value.trim();
 	}
 }
