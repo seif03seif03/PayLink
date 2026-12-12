@@ -15,11 +15,15 @@ The contracts in `com.paylink.contracts` contain no Spring, JPA, repository, or 
 ## Financial and event semantics
 
 - `Money.of` validates API-supplied EGP values to at most two decimal places; `Money.rounded` is the only calculation boundary that applies `HALF_UP`. Never pass `double` or `float`.
+- Percentage fee rules store the rate as a decimal fraction (1.5% is `0.0150`); the minimum is applied to the unrounded calculation and the final fee is rounded once. Tiered rules use the lower fee at or below the threshold and the upper fee above it. Effective windows are half-open: start inclusive, end exclusive.
+- An active promotion for the service's biller overrides the computed fee to EGP 0.00. The fee-rule and promotion lookups for one quote use a consistent database snapshot.
+- Fee, promotion, and limit changes create effective-dated versions. The prior version is closed at the new version's effective time in the same transaction; stored quote amounts are never recalculated. Fee calculation reads the database for each quote and has no cache to invalidate.
 - `WalletPort` commands use a stable `operationId`; repeat hold, capture, and release requests must be harmless.
 - A hold always reserves the stored quote total: bill amount plus snapshotted fee.
 - `CaptureFundsCommand` supplies bill, fee, optional agent, and commission allocations. Wallet owns the corresponding immutable ledger entries. Commission is 40% of the snapshotted actual fee and is zero for a zero fee.
 - A first-seen payment request invokes `FraudCheckPort` and counts in its sliding window, including rejected requests. Exact idempotency replays return the original result and do not create a payment attempt; conflicting key reuse is recorded as a rejected attempt.
 - `QuoteSnapshot` is immutable, contains canonical customer-input fingerprint and fee-rule evidence, and is consumed once only.
+- Inquiry quotes expire after a configurable TTL, defaulting to five minutes. Their customer-input fingerprint is SHA-256 over UTF-8 key/value pairs sorted by key and encoded with length prefixes; raw customer inputs are not included in the quote snapshot.
 - `UNKNOWN` retains the hold. Only an authoritative `FAILED` resolution can begin release, exactly once, before `REFUNDED`.
 - `PaymentResolution.sourceEventId` is unique callback or reconciliation evidence. Payment Processing deduplicates it before changing state.
 - Publish `PaymentOutcomeEvent` only after commit. Notifications deduplicate by `eventId`, and delivery failure never changes payment state.

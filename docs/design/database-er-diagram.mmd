@@ -46,7 +46,9 @@ erDiagram
     decimal percentage_rate
     decimal minimum_fee
     decimal threshold_amount
-    decimal agent_commission_rate
+    decimal lower_tier_fee
+    decimal upper_tier_fee
+    boolean active
     timestamp active_from
     timestamp active_until
   }
@@ -59,10 +61,13 @@ erDiagram
   }
   LIMIT_RULE {
     uuid limit_rule_id PK
-    varchar verification_level UK
+    varchar verification_level
     decimal daily_limit
     decimal minimum_payment
     decimal maximum_payment
+    boolean active
+    timestamp active_from
+    timestamp active_until
   }
   QUOTE {
     uuid quote_id PK
@@ -237,6 +242,8 @@ erDiagram
   PAYMENT ||--o{ BILLER_JOB : schedules
 
   %% Constraints: money columns use exact NUMERIC/DECIMAL(12,2), never FLOAT.
+  %% Active fee, promotion, and limit effective windows cannot overlap for their
+  %% service, biller, and verification level; windows are half-open [start, end).
   %% Idempotency key is unique per user; biller service and field codes are unique in scope.
   %% A payment state change appends history. Ledger rows are immutable; each money movement
   %% must have an audit record. Available and held balances are sums by ledger bucket.
