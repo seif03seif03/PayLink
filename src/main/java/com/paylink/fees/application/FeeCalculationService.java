@@ -3,6 +3,7 @@ package com.paylink.fees.application;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -14,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.paylink.contracts.common.Money;
 import com.paylink.contracts.fee.FeeCalculator;
 import com.paylink.contracts.fee.FeeQuote;
+import com.paylink.fees.application.strategy.FeeCalculationStrategy;
 import com.paylink.fees.domain.FeeRule;
 import com.paylink.fees.domain.FeeRuleNotFoundException;
 import com.paylink.fees.domain.Promotion;
@@ -24,17 +26,20 @@ import com.paylink.fees.infrastructure.PromotionRepository;
 @Service
 public class FeeCalculationService implements FeeCalculator {
 	private static final BigDecimal AGENT_COMMISSION_RATE = new BigDecimal("0.40");
-	private static final BigDecimal ZERO = BigDecimal.ZERO;
 
 	private final FeeRuleRepository feeRuleRepository;
 	private final PromotionRepository promotionRepository;
 	private final Clock clock;
+	private final List<FeeCalculationStrategy> strategies;
 
 	public FeeCalculationService(FeeRuleRepository feeRuleRepository,
-			PromotionRepository promotionRepository, Clock clock) {
+			PromotionRepository promotionRepository, Clock clock,
+			List<FeeCalculationStrategy> strategies) {
 		this.feeRuleRepository = Objects.requireNonNull(feeRuleRepository);
 		this.promotionRepository = Objects.requireNonNull(promotionRepository);
 		this.clock = Objects.requireNonNull(clock);
+		this.strategies = List.copyOf(Objects.requireNonNull(strategies,
+				"strategies must not be null"));
 	}
 
 	@Override
@@ -58,10 +63,11 @@ public class FeeCalculationService implements FeeCalculator {
 						rule.getBillerId(), now, now)
 				.orElse(null);
 
-		Money fee = promotion == null ? calculateFee(rule, billAmount) : Money.of(ZERO);
+		boolean promotionApplied = promotion != null;
+		Money fee = selectStrategy(rule, promotionApplied).calculate(rule, billAmount);
 		Money total = Money.of(billAmount.amount().add(fee.amount()));
 		String ruleReference = Objects.requireNonNull(rule.getId(), "persisted fee rule id").toString();
-		return new FeeQuote(fee, total, ruleReference, promotion != null);
+		return new FeeQuote(fee, total, ruleReference, promotionApplied);
 	}
 
 	@Override
@@ -73,29 +79,14 @@ public class FeeCalculationService implements FeeCalculator {
 		return Money.rounded(actualFee.amount().multiply(AGENT_COMMISSION_RATE));
 	}
 
-	private Money calculateFee(FeeRule rule, Money billAmount) {
-		return switch (rule.getRuleType()) {
-			case FIXED -> Money.of(Objects.requireNonNull(rule.getFixedAmount(),
-					"fixedAmount must be configured"));
-			case PERCENTAGE -> percentageFee(rule, billAmount);
-			case TIERED -> tieredFee(rule, billAmount);
-		};
-	}
-
-	private Money percentageFee(FeeRule rule, Money billAmount) {
-		BigDecimal percentageRate = Objects.requireNonNull(rule.getPercentageRate(),
-				"percentageRate must be configured");
-		BigDecimal minimumFee = Objects.requireNonNull(rule.getMinimumFee(),
-				"minimumFee must be configured");
-		BigDecimal calculated = billAmount.amount().multiply(percentageRate).max(minimumFee);
-		return Money.rounded(calculated);
-	}
-
-	private Money tieredFee(FeeRule rule, Money billAmount) {
-		BigDecimal threshold = Objects.requireNonNull(rule.getThresholdAmount(),
-				"thresholdAmount must be configured");
-		BigDecimal tierFee = billAmount.amount().compareTo(threshold) <= 0
-				? rule.getLowerTierFee() : rule.getUpperTierFee();
-		return Money.of(Objects.requireNonNull(tierFee, "tier fee must be configured"));
+	private FeeCalculationStrategy selectStrategy(FeeRule rule, boolean promotionApplied) {
+		List<FeeCalculationStrategy> matches = strategies.stream()
+				.filter(strategy -> strategy.supports(rule, promotionApplied))
+				.toList();
+		if (matches.size() != 1) {
+			throw new IllegalStateException("Expected exactly one fee calculation strategy, found "
+					+ matches.size());
+		}
+		return matches.get(0);
 	}
 }

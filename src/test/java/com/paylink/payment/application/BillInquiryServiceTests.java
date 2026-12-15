@@ -30,6 +30,8 @@ import com.paylink.contracts.catalog.InputFieldDefinition;
 import com.paylink.contracts.common.Money;
 import com.paylink.contracts.fee.FeeCalculator;
 import com.paylink.contracts.fee.FeeQuote;
+import com.paylink.contracts.payment.QuoteConsumptionCommand;
+import com.paylink.contracts.payment.QuotePort;
 import com.paylink.contracts.payment.QuoteSnapshot;
 
 class BillInquiryServiceTests {
@@ -48,12 +50,14 @@ class BillInquiryServiceTests {
 				new InquiryResult(money("350.00"), "inquiry-123"));
 		FakeFeeCalculator fees = new FakeFeeCalculator(calls,
 				new FeeQuote(money("2.50"), money("352.50"), "rule-123", false));
-		BillInquiryService service = newService(catalog, gateway, fees);
+		FakeQuotePort quotes = new FakeQuotePort(calls);
+		BillInquiryService service = newService(catalog, gateway, fees, quotes);
 		Map<String, String> inputs = Map.of("meter", "0012345");
 
 		QuoteSnapshot quote = service.inquire(command(inputs));
 
-		assertEquals(List.of("find-service", "validate-inputs", "inquire", "calculate-fee"), calls);
+		assertEquals(List.of("find-service", "validate-inputs", "inquire", "calculate-fee",
+				"save-quote"), calls);
 		assertEquals(ACCOUNT_ID, quote.accountId());
 		assertEquals(AGENT_ID, quote.agentAccountId());
 		assertEquals(SERVICE_ID, quote.serviceId());
@@ -69,6 +73,7 @@ class BillInquiryServiceTests {
 		assertEquals(BillInquiryService.fingerprint(inputs), quote.customerInputFingerprint());
 		assertFalse(quote.customerInputFingerprint().contains("0012345"));
 		assertEquals(inputs, gateway.request.customerInputs());
+		assertEquals(quote, quotes.savedQuote);
 	}
 
 	@Test
@@ -163,12 +168,19 @@ class BillInquiryServiceTests {
 		assertThrows(IllegalArgumentException.class,
 				() -> new BillInquiryService(new FakeCatalog(new ArrayList<>()),
 						new FakeGateway(new ArrayList<>(), null),
-						new FakeFeeCalculator(new ArrayList<>(), null), fixedClock(), Duration.ZERO));
+						new FakeFeeCalculator(new ArrayList<>(), null),
+						new FakeQuotePort(new ArrayList<>()), fixedClock(), Duration.ZERO));
 	}
 
 	private BillInquiryService newService(FakeCatalog catalog, FakeGateway gateway,
 			FakeFeeCalculator fees) {
-		return new BillInquiryService(catalog, gateway, fees, fixedClock(), Duration.ofMinutes(5));
+		return newService(catalog, gateway, fees, new FakeQuotePort(new ArrayList<>()));
+	}
+
+	private BillInquiryService newService(FakeCatalog catalog, FakeGateway gateway,
+			FakeFeeCalculator fees, FakeQuotePort quotes) {
+		return new BillInquiryService(catalog, gateway, fees, quotes, fixedClock(),
+				Duration.ofMinutes(5));
 	}
 
 	private InquiryCommand command(Map<String, String> inputs) {
@@ -270,6 +282,26 @@ class BillInquiryServiceTests {
 		@Override
 		public Money agentCommission(Money actualFee) {
 			throw new UnsupportedOperationException("inquiry does not calculate a commission");
+		}
+	}
+
+	private static final class FakeQuotePort implements QuotePort {
+		private final List<String> calls;
+		private QuoteSnapshot savedQuote;
+
+		private FakeQuotePort(List<String> calls) {
+			this.calls = calls;
+		}
+
+		@Override
+		public void save(QuoteSnapshot quote) {
+			calls.add("save-quote");
+			savedQuote = quote;
+		}
+
+		@Override
+		public QuoteSnapshot consume(QuoteConsumptionCommand command) {
+			throw new UnsupportedOperationException("consumption is tested by the persistence adapter");
 		}
 	}
 }

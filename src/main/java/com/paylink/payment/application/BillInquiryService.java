@@ -25,6 +25,7 @@ import com.paylink.contracts.catalog.BillerServiceDefinition;
 import com.paylink.contracts.common.Money;
 import com.paylink.contracts.fee.FeeCalculator;
 import com.paylink.contracts.fee.FeeQuote;
+import com.paylink.contracts.payment.QuotePort;
 import com.paylink.contracts.payment.QuoteSnapshot;
 
 /** Orchestrates input validation, biller inquiry, fee calculation, and quote creation. */
@@ -35,17 +36,19 @@ public class BillInquiryService {
 	private final BillerCatalogPort catalog;
 	private final BillerGatewayPort billerGateway;
 	private final FeeCalculator feeCalculator;
+	private final QuotePort quotePort;
 	private final Clock clock;
 	private final Duration quoteTtl;
 
 	public BillInquiryService(BillerCatalogPort catalog, BillerGatewayPort billerGateway,
-			FeeCalculator feeCalculator, Clock clock,
+			FeeCalculator feeCalculator, QuotePort quotePort, Clock clock,
 			@Value("${paylink.quote.ttl:5m}") Duration quoteTtl) {
 		this.catalog = Objects.requireNonNull(catalog, "catalog must not be null");
 		this.billerGateway = Objects.requireNonNull(billerGateway,
 				"billerGateway must not be null");
 		this.feeCalculator = Objects.requireNonNull(feeCalculator,
 				"feeCalculator must not be null");
+		this.quotePort = Objects.requireNonNull(quotePort, "quotePort must not be null");
 		this.clock = Objects.requireNonNull(clock, "clock must not be null");
 		this.quoteTtl = Objects.requireNonNull(quoteTtl, "quoteTtl must not be null");
 		if (quoteTtl.isZero() || quoteTtl.isNegative()) {
@@ -89,10 +92,12 @@ public class BillInquiryService {
 		validateFeeQuote(billAmount, feeQuote);
 
 		Instant createdAt = clock.instant();
-		return new QuoteSnapshot(UUID.randomUUID(), command.accountId(), command.agentAccountId(),
+		QuoteSnapshot snapshot = new QuoteSnapshot(UUID.randomUUID(), command.accountId(), command.agentAccountId(),
 				service.serviceId(), command.billerCode(), command.serviceCode(),
 				fingerprint(command.customerInputs()), billAmount, feeQuote.fee(), feeQuote.total(),
 				feeQuote.appliedRuleReference(), createdAt, createdAt.plus(quoteTtl));
+		quotePort.save(snapshot);
+		return snapshot;
 	}
 
 	static String fingerprint(Map<String, String> customerInputs) {

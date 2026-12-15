@@ -23,6 +23,8 @@ import org.springframework.context.annotation.Primary;
 import com.paylink.PaylinkTestPorts;
 import com.paylink.contracts.common.Money;
 import com.paylink.contracts.fee.FeeQuote;
+import com.paylink.contracts.fee.PaymentLimitRule;
+import com.paylink.contracts.fee.PaymentLimitRulePort;
 import com.paylink.contracts.account.VerificationLevel;
 import com.paylink.fees.domain.FeeRule;
 import com.paylink.fees.domain.FeeRuleType;
@@ -49,6 +51,9 @@ class FeePricingIntegrationTests {
 
 	@Autowired
 	private FeeCalculationService feeCalculationService;
+
+	@Autowired
+	private PaymentLimitRulePort paymentLimitRulePort;
 
 	@Autowired
 	private FeeConfigurationService feeConfigurationService;
@@ -173,6 +178,22 @@ class FeePricingIntegrationTests {
 				.orElseThrow().getActiveUntil());
 	}
 
+	@Test
+	void exposesEffectivePaymentLimitsByVerificationLevel() {
+		limitRuleRepository.saveAndFlush(limitRule(VerificationLevel.BASIC,
+				new BigDecimal("5000.00"), NOW.minusSeconds(60), NOW.plusSeconds(3600)));
+		limitRuleRepository.saveAndFlush(limitRule(VerificationLevel.VERIFIED,
+				new BigDecimal("30000.00"), NOW.minusSeconds(60), NOW.plusSeconds(3600)));
+
+		PaymentLimitRule basic = paymentLimitRulePort.findRequired(VerificationLevel.BASIC, NOW);
+		PaymentLimitRule verified = paymentLimitRulePort.findRequired(VerificationLevel.VERIFIED, NOW);
+
+		assertEquals(money("5000.00"), basic.dailyLimit());
+		assertEquals(money("30000.00"), verified.dailyLimit());
+		assertEquals(money("5.00"), basic.minimumPayment());
+		assertEquals(money("10000.00"), verified.maximumPayment());
+	}
+
 	private FeeRule fixedRule(UUID serviceId, UUID billerId, BigDecimal amount,
 			Instant activeFrom, Instant activeUntil) {
 		return new FeeRule(serviceId, billerId, FeeRuleType.FIXED, amount, null, null,
@@ -188,6 +209,12 @@ class FeePricingIntegrationTests {
 	private LimitRule limitRule(Instant activeFrom, Instant activeUntil) {
 		return new LimitRule(VerificationLevel.BASIC, new BigDecimal("5000.00"),
 				new BigDecimal("5.00"), new BigDecimal("10000.00"), activeFrom, activeUntil, true);
+	}
+
+	private LimitRule limitRule(VerificationLevel level, BigDecimal dailyLimit,
+			Instant activeFrom, Instant activeUntil) {
+		return new LimitRule(level, dailyLimit, new BigDecimal("5.00"),
+				new BigDecimal("10000.00"), activeFrom, activeUntil, true);
 	}
 
 	private Money money(String amount) {
