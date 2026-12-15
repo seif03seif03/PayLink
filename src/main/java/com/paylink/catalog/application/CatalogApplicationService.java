@@ -1,6 +1,6 @@
 package com.paylink.catalog.application;
 
-import com.paylink.catalog.api.BillerCatalogPort;
+import com.paylink.contracts.catalog.BillerCatalogPort;
 import com.paylink.catalog.api.BillerServiceView;
 import com.paylink.catalog.api.BillerView;
 import com.paylink.catalog.api.CatalogInputValidationResult;
@@ -20,7 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class CatalogApplicationService implements BillerCatalogPort {
+public class CatalogApplicationService implements BillerCatalogPort, com.paylink.catalog.api.BillerCatalogPort {
 
 	private final BillerRepository billerRepository;
 	private final BillerServiceRepository serviceRepository;
