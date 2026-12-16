@@ -1,6 +1,7 @@
 package com.paylink.catalog.migration;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -50,5 +51,19 @@ class CatalogMigrationTest {
 		assertTrue(integrationSql.contains("UNIQUE (BILLER_CODE, BUSINESS_DATE, FILE_HASH)"));
 		assertTrue(jobSql.contains("CREATE TABLE BILLER_JOB"));
 		assertTrue(jobSql.contains("UNIQUE (PAYMENT_REFERENCE, JOB_TYPE, ATTEMPT_NUMBER)"));
+	}
+
+	@Test
+	void paymentMigrationUsesAUniqueVersionAndContainsWalletAndQuoteInvariants() throws IOException {
+		Path migrationDirectory = Path.of("src/main/resources/db/migration");
+		Path paymentMigration = migrationDirectory.resolve("V407__payment_processing.sql");
+		assertTrue(Files.exists(paymentMigration));
+		assertFalse(Files.exists(migrationDirectory.resolve("V406__payment_processing.sql")));
+
+		String sql = Files.readString(paymentMigration, StandardCharsets.UTF_8).toUpperCase();
+		assertTrue(sql.contains("CONSUMED_AT TIMESTAMP WITH TIME ZONE"));
+		assertTrue(sql.contains("AGENT_ACCOUNT_ID UUID"));
+		assertTrue(sql.contains("CREATE TABLE PAYMENT_WALLET_OPERATION"));
+		assertTrue(sql.contains("CREATE TABLE PAYMENT_FINANCIAL_ENTRY"));
 	}
 }

@@ -4,17 +4,20 @@ import com.paylink.biller.integration.BillerGateway;
 import com.paylink.biller.integration.BillerGatewayFactory;
 import com.paylink.biller.integration.InquiryRequest;
 import com.paylink.biller.integration.PaymentSubmission;
-import com.paylink.biller.integration.ProviderOutcome;
-import com.paylink.biller.integration.ProviderOutcomeType;
-import com.paylink.biller.integration.jobs.BillerJobService;
 import com.paylink.biller.integration.resolution.PaymentEvidence;
 import com.paylink.catalog.api.BillerServiceView;
 import com.paylink.catalog.api.BillerView;
 import com.paylink.contracts.catalog.BillerCatalogPort;
+import com.paylink.contracts.common.Money;
+import com.paylink.contracts.wallet.CaptureFundsCommand;
+import com.paylink.contracts.wallet.AgentCashTransferPort;
+import com.paylink.contracts.wallet.HoldFundsCommand;
+import com.paylink.contracts.wallet.ReleaseFundsCommand;
+import com.paylink.contracts.wallet.WalletPort;
 import com.paylink.biller.integration.resolution.PaymentResolution;
 import com.paylink.biller.integration.resolution.PaymentResolutionPort;
-import com.paylink.biller.integration.resolution.ResolutionSource;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -27,6 +30,7 @@ import java.time.ZoneId;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -45,10 +49,14 @@ public class PaymentProcessingService implements PaymentResolutionPort {
 	private static final ZoneId BUSINESS_ZONE = ZoneId.of("Africa/Cairo");
 	private static final BigDecimal MIN_PAYMENT = new BigDecimal("5.00");
 	private static final BigDecimal MAX_PAYMENT = new BigDecimal("10000.00");
+	private static final BigDecimal AGENT_COMMISSION_RATE = new BigDecimal("0.40");
 	private final JdbcTemplate jdbc;
+	private final PaymentQuoteRepository quoteRepository;
+	private final WalletPort walletPort;
+	private final AgentCashTransferPort agentCashTransferPort;
 	private final BillerCatalogPort catalog;
 	private final BillerGatewayFactory gatewayFactory;
-	private final BillerJobService jobService;
+	private final PaymentSubmissionCoordinator submissionCoordinator;
 	private final ObjectMapper objectMapper;
 	private final Clock clock;
 	private final TransactionTemplate transactions;
@@ -59,9 +67,12 @@ public class PaymentProcessingService implements PaymentResolutionPort {
 
 	public PaymentProcessingService(
 			JdbcTemplate jdbc,
+			PaymentQuoteRepository quoteRepository,
+			WalletPort walletPort,
+			AgentCashTransferPort agentCashTransferPort,
 			BillerCatalogPort catalog,
 			BillerGatewayFactory gatewayFactory,
-			BillerJobService jobService,
+			PaymentSubmissionCoordinator submissionCoordinator,
 			ObjectMapper objectMapper,
 			Clock clock,
 			PlatformTransactionManager transactionManager,
@@ -70,9 +81,12 @@ public class PaymentProcessingService implements PaymentResolutionPort {
 			@Value("${paylink.payment.mobile-rate:0.015}") BigDecimal mobileRate,
 			@Value("${paylink.payment.mobile-minimum-fee:1.00}") BigDecimal mobileMinimumFee) {
 		this.jdbc = jdbc;
+		this.quoteRepository = quoteRepository;
+		this.walletPort = walletPort;
+		this.agentCashTransferPort = agentCashTransferPort;
 		this.catalog = catalog;
 		this.gatewayFactory = gatewayFactory;
-		this.jobService = jobService;
+		this.submissionCoordinator = submissionCoordinator;
 		this.objectMapper = objectMapper;
 		this.clock = clock;
 		this.transactions = new TransactionTemplate(transactionManager);
@@ -84,7 +98,10 @@ public class PaymentProcessingService implements PaymentResolutionPort {
 	}
 
 	public PaymentQuoteView quote(String ownerId, PaymentQuoteRequest request) {
-		jdbc.update("INSERT INTO payment_wallet (owner_id) VALUES (?) ON CONFLICT (owner_id) DO NOTHING", ownerId);
+		return quote(ownerId, request, null);
+	}
+
+	public PaymentQuoteView quote(String ownerId, PaymentQuoteRequest request, UUID agentAccountId) {
 		BillerServiceView service = findService(request.serviceId());
 		var validation = catalog.validateInputs(service.id(), request.customerInputs());
 		if (!validation.valid()) {
@@ -101,10 +118,10 @@ public class PaymentProcessingService implements PaymentResolutionPort {
 		Instant expiresAt = clock.instant().plus(quoteLifetime);
 		UUID quoteId = UUID.randomUUID();
 		jdbc.update("""
-				INSERT INTO payment_quote (quote_id, owner_id, service_id, biller_code, biller_reference,
+				INSERT INTO payment_quote (quote_id, owner_id, agent_account_id, service_id, biller_code, biller_reference,
 				customer_inputs, bill_amount, fee_amount, total_amount, expires_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-				""", quoteId, ownerId, service.id(), biller.code(), inquiry.billerReference(),
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				""", quoteId, ownerId, agentAccountId, service.id(), biller.code(), inquiry.billerReference(),
 				serialize(request.customerInputs()), inquiry.billAmount(), fee,
 				inquiry.billAmount().add(fee), Timestamp.from(expiresAt));
 		return new PaymentQuoteView(quoteId, biller.code(), inquiry.billerReference(), inquiry.billAmount(),
@@ -112,41 +129,20 @@ public class PaymentProcessingService implements PaymentResolutionPort {
 	}
 
 	public void topUpByCard(String ownerId, String cardNumber, BigDecimal amount) {
-		validateMoney(amount, "top-up amount");
-		if (!"4111111111111111".equals(cardNumber)) {
-			throw new IllegalArgumentException("Simulated card was declined");
-		}
-		transactions.executeWithoutResult(status -> {
-			jdbc.update("INSERT INTO payment_wallet (owner_id) VALUES (?) ON CONFLICT (owner_id) DO NOTHING", ownerId);
-			lockWallets(List.of(ownerId));
-			jdbc.update("INSERT INTO payment_ledger_entry VALUES (?, ?, NULL, 'AVAILABLE', ?, ?)",
-					UUID.randomUUID(), ownerId, amount, Timestamp.from(clock.instant()));
-		});
+		throw new CardTopUpUnavailableException();
 	}
 
-	public void transferAgentCash(String agentId, String customerId, BigDecimal amount) {
+	public void transferAgentCash(String agentId, String customerId, BigDecimal amount, String operationId) {
 		validateMoney(amount, "cash transfer amount");
-		if (agentId.equals(customerId)) {
-			throw new IllegalArgumentException("Agent and customer wallets must be different");
-		}
-		transactions.executeWithoutResult(status -> {
-			List<String> owners = List.of(agentId, customerId).stream().sorted().toList();
-			for (String owner : owners) {
-				jdbc.update("INSERT INTO payment_wallet (owner_id) VALUES (?) ON CONFLICT (owner_id) DO NOTHING", owner);
-			}
-			lockWallets(owners);
-			if (balance(agentId, "AVAILABLE").compareTo(amount) < 0) {
-				throw new InsufficientFundsException();
-			}
-			Instant now = clock.instant();
-			jdbc.update("INSERT INTO payment_ledger_entry VALUES (?, ?, NULL, 'AVAILABLE', ?, ?)",
-					UUID.randomUUID(), agentId, amount.negate(), Timestamp.from(now));
-			jdbc.update("INSERT INTO payment_ledger_entry VALUES (?, ?, NULL, 'AVAILABLE', ?, ?)",
-					UUID.randomUUID(), customerId, amount, Timestamp.from(now));
-		});
+		agentCashTransferPort.transferAgentCash(
+				accountId(agentId), accountId(customerId), Money.of(amount), operationId);
 	}
 
 	public PaymentReceipt pay(String ownerId, UUID quoteId, String idempotencyKey) {
+		return pay(ownerId, quoteId, idempotencyKey, null);
+	}
+
+	public PaymentReceipt pay(String ownerId, UUID quoteId, String idempotencyKey, UUID agentAccountId) {
 		if (idempotencyKey == null || idempotencyKey.isBlank() || idempotencyKey.length() > 255) {
 			throw new IllegalArgumentException("A valid Idempotency-Key header is required");
 		}
@@ -155,27 +151,16 @@ public class PaymentProcessingService implements PaymentResolutionPort {
 			throw new IllegalArgumentException("Account is temporarily blocked by the payment velocity rule");
 		}
 		String reference = "PL-" + UUID.randomUUID();
-		PaymentSubmission submission = transactions.execute(status -> reserve(ownerId, quoteId, idempotencyKey, reference));
+		PaymentSubmission submission = transactions.execute(
+				status -> reserve(ownerId, quoteId, idempotencyKey, reference, agentAccountId));
 		if (submission == null) {
 			throw new IllegalStateException("Payment reservation did not produce a biller request");
 		}
-		transactions.executeWithoutResult(status -> markSentToBiller(submission.paymentReference()));
-		ProviderOutcome outcome;
-		try {
-			outcome = gatewayFactory.forBiller(submission.billerCode()).submit(submission);
-		} catch (RuntimeException exception) {
-			outcome = new ProviderOutcome(ProviderOutcomeType.UNKNOWN, submission.paymentReference(), null, null,
-					"Biller response is uncertain");
-		}
-		resolve(new PaymentResolution("SUBMIT-" + reference, reference, outcome.type(), submission.billAmount(),
-				ResolutionSource.BILLER_SUBMISSION, outcome.message()));
-		if (outcome.type() == ProviderOutcomeType.UNKNOWN) {
-			jobService.scheduleRequeries(submission.billerCode(), reference, clock.instant());
-		}
+		submissionCoordinator.submit(submission, () -> markSentToBiller(submission.paymentReference()), this::resolve);
 		return receipt(reference);
 	}
 
-	private PaymentSubmission reserve(String ownerId, UUID quoteId, String key, String reference) {
+	private PaymentSubmission reserve(String ownerId, UUID quoteId, String key, String reference, UUID agentAccountId) {
 		List<PaymentReceipt> prior = jdbc.query("""
 				SELECT p.payment_reference, p.status, p.bill_amount, p.fee_amount, p.total_amount
 				FROM payment_idempotency i JOIN payment_record p ON p.payment_reference = i.payment_reference
@@ -192,16 +177,19 @@ public class PaymentProcessingService implements PaymentResolutionPort {
 			throw new ExistingPaymentException(old);
 		}
 		var rows = jdbc.query("""
-				SELECT service_id, biller_code, biller_reference, customer_inputs, bill_amount,
+				SELECT agent_account_id, service_id, biller_code, biller_reference, customer_inputs, bill_amount,
 				fee_amount, total_amount, expires_at FROM payment_quote
 				WHERE quote_id = ? AND owner_id = ? FOR UPDATE
-				""", (rs, row) -> new QuoteData(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3),
-				rs.getString(4), rs.getBigDecimal(5), rs.getBigDecimal(6), rs.getBigDecimal(7),
-				rs.getTimestamp(8).toInstant()), quoteId, ownerId);
+				""", (rs, row) -> new QuoteData(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class),
+				rs.getString(3), rs.getString(4), rs.getString(5), rs.getBigDecimal(6),
+				rs.getBigDecimal(7), rs.getBigDecimal(8), rs.getTimestamp(9).toInstant()), quoteId, ownerId);
 		if (rows.isEmpty()) {
 			throw new IllegalArgumentException("Quote was not found for this customer");
 		}
 		QuoteData quote = rows.getFirst();
+		if (!Objects.equals(quote.agentAccountId(), agentAccountId)) {
+			throw new IllegalArgumentException("Quote was created for a different account role");
+		}
 		if (!quote.expiresAt().isAfter(clock.instant())) {
 			throw new IllegalArgumentException("Quote has expired");
 		}
@@ -217,7 +205,8 @@ public class PaymentProcessingService implements PaymentResolutionPort {
 		if (walletData.blockedUntil() != null && walletData.blockedUntil().isAfter(clock.instant())) {
 			throw new IllegalArgumentException("Account is temporarily blocked");
 		}
-		BigDecimal available = balance(ownerId, "AVAILABLE");
+		UUID accountId = accountId(ownerId);
+		BigDecimal available = walletPort.balanceOf(accountId).available().amount();
 		if (available.compareTo(quote.totalAmount()) < 0) {
 			throw new InsufficientFundsException();
 		}
@@ -233,18 +222,26 @@ public class PaymentProcessingService implements PaymentResolutionPort {
 			throw new IllegalArgumentException("Daily payment limit exceeded");
 		}
 		Instant now = clock.instant();
+		if (!quoteRepository.consume(quoteId, ownerId, now)) {
+			throw new IllegalArgumentException("Quote has already been consumed or has expired");
+		}
+		UUID paymentId = paymentId(reference);
 		jdbc.update("""
-				INSERT INTO payment_record (payment_reference, owner_id, service_id, biller_code, biller_reference,
+				INSERT INTO payment_record (payment_id, payment_reference, owner_id, agent_account_id, service_id, biller_code, biller_reference,
 				bill_amount, fee_amount, total_amount, status, created_at, updated_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'FUNDS_HELD', ?, ?)
-				""", reference, ownerId, quote.serviceId(), quote.billerCode(), quote.billerReference(),
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'INITIATED', ?, ?)
+				""", paymentId, reference, ownerId, quote.agentAccountId(), quote.serviceId(),
+				quote.billerCode(), quote.billerReference(),
 				quote.billAmount(), quote.feeAmount(), quote.totalAmount(), Timestamp.from(now), Timestamp.from(now));
+		var hold = walletPort.hold(new HoldFundsCommand(
+				accountId, paymentId, Money.of(quote.totalAmount()), "PAYMENT-" + reference + "-HOLD"));
+		if (!hold.held()) {
+			throw new InsufficientFundsException();
+		}
+		jdbc.update("UPDATE payment_record SET status = 'FUNDS_HELD', updated_at = ? WHERE payment_reference = ?",
+				Timestamp.from(now), reference);
 		jdbc.update("INSERT INTO payment_status_history VALUES (?, ?, ?, ?, ?, ?)", UUID.randomUUID(),
 			reference, "INITIATED", "FUNDS_HELD", "Funds reserved", Timestamp.from(now));
-		jdbc.update("INSERT INTO payment_ledger_entry VALUES (?, ?, ?, 'AVAILABLE', ?, ?)", UUID.randomUUID(),
-			ownerId, reference, quote.totalAmount().negate(), Timestamp.from(now));
-		jdbc.update("INSERT INTO payment_ledger_entry VALUES (?, ?, ?, 'HELD', ?, ?)", UUID.randomUUID(),
-			ownerId, reference, quote.totalAmount(), Timestamp.from(now));
 		jdbc.update("INSERT INTO payment_idempotency VALUES (?, ?, ?, ?, ?)", ownerId, key,
 			fingerprint(quoteId.toString()), reference, Timestamp.from(now));
 		return new PaymentSubmission(quote.billerCode(), reference, quote.billerReference(), quote.billAmount(),
@@ -313,8 +310,12 @@ public class PaymentProcessingService implements PaymentResolutionPort {
 			if (inserted == 0) {
 				return;
 			}
-			var records = jdbc.query("SELECT owner_id, status, bill_amount, total_amount FROM payment_record WHERE payment_reference = ? FOR UPDATE",
-					(rs, row) -> new ResolutionData(rs.getString(1), rs.getString(2), rs.getBigDecimal(3), rs.getBigDecimal(4)),
+			var records = jdbc.query("""
+					SELECT payment_id, owner_id, status, agent_account_id, bill_amount, fee_amount, total_amount
+					FROM payment_record WHERE payment_reference = ? FOR UPDATE
+					""", (rs, row) -> new ResolutionData(
+						rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3),
+						rs.getObject(4, UUID.class), rs.getBigDecimal(5), rs.getBigDecimal(6), rs.getBigDecimal(7)),
 					resolution.paymentReference());
 			if (records.isEmpty()) {
 				throw new IllegalArgumentException("Payment reference not found");
@@ -335,24 +336,33 @@ public class PaymentProcessingService implements PaymentResolutionPort {
 			if (payment.status().equals(next)) {
 				return;
 			}
-			if ("COMPLETED".equals(next) || "FAILED".equals(next)) {
-				if ("COMPLETED".equals(next)) {
-					jdbc.update("INSERT INTO payment_ledger_entry VALUES (?, ?, ?, 'HELD', ?, ?)", UUID.randomUUID(),
-						payment.ownerId(), resolution.paymentReference(), payment.totalAmount().negate(),
-						Timestamp.from(clock.instant()));
-				} else {
-					jdbc.update("INSERT INTO payment_ledger_entry VALUES (?, ?, ?, 'HELD', ?, ?)", UUID.randomUUID(),
-						payment.ownerId(), resolution.paymentReference(), payment.totalAmount().negate(),
-						Timestamp.from(clock.instant()));
-					jdbc.update("INSERT INTO payment_ledger_entry VALUES (?, ?, ?, 'AVAILABLE', ?, ?)", UUID.randomUUID(),
-						payment.ownerId(), resolution.paymentReference(), payment.totalAmount(), Timestamp.from(clock.instant()));
-				}
+			if ("COMPLETED".equals(next)) {
+				BigDecimal commission = payment.agentAccountId() == null
+						? BigDecimal.ZERO
+						: payment.feeAmount().multiply(AGENT_COMMISSION_RATE).setScale(2, RoundingMode.HALF_UP);
+				walletPort.capture(new CaptureFundsCommand(
+						payment.paymentId(),
+						"PAYMENT-" + resolution.paymentReference() + "-CAPTURE",
+						Money.of(payment.billAmount()),
+						Money.of(payment.feeAmount()),
+						payment.agentAccountId(),
+						Money.of(commission)));
+			} else if ("FAILED".equals(next)) {
+				walletPort.release(new ReleaseFundsCommand(
+						payment.paymentId(),
+						"PAYMENT-" + resolution.paymentReference() + "-RELEASE",
+						resolution.message()));
 			}
 			Instant now = clock.instant();
+			String persistedStatus = "FAILED".equals(next) ? "REFUNDED" : next;
 			jdbc.update("UPDATE payment_record SET status = ?, updated_at = ? WHERE payment_reference = ?",
-				next, Timestamp.from(now), resolution.paymentReference());
+				persistedStatus, Timestamp.from(now), resolution.paymentReference());
 			jdbc.update("INSERT INTO payment_status_history VALUES (?, ?, ?, ?, ?, ?)", UUID.randomUUID(),
 				resolution.paymentReference(), payment.status(), next, resolution.message(), Timestamp.from(now));
+			if ("FAILED".equals(next)) {
+				jdbc.update("INSERT INTO payment_status_history VALUES (?, ?, ?, ?, ?, ?)", UUID.randomUUID(),
+						resolution.paymentReference(), "FAILED", "REFUNDED", "Held funds released", Timestamp.from(now));
+			}
 		});
 	}
 
@@ -360,11 +370,6 @@ public class PaymentProcessingService implements PaymentResolutionPort {
 		return jdbc.queryForObject("SELECT payment_reference, status, bill_amount, fee_amount, total_amount FROM payment_record WHERE payment_reference = ?",
 				(rs, row) -> new PaymentReceipt(rs.getString(1), rs.getString(2), rs.getBigDecimal(3),
 						rs.getBigDecimal(4), rs.getBigDecimal(5)), reference);
-	}
-
-	private BigDecimal balance(String ownerId, String bucket) {
-		return jdbc.queryForObject("SELECT COALESCE(SUM(amount), 0) FROM payment_ledger_entry WHERE owner_id = ? AND bucket = ?",
-				BigDecimal.class, ownerId, bucket);
 	}
 
 	private void lockWallets(List<String> owners) {
@@ -378,6 +383,18 @@ public class PaymentProcessingService implements PaymentResolutionPort {
 		if (amount == null || amount.signum() <= 0 || amount.stripTrailingZeros().scale() > 2) {
 			throw new IllegalArgumentException(label + " must be positive with at most two decimals");
 		}
+	}
+
+	private UUID accountId(String value) {
+		try {
+			return UUID.fromString(value);
+		} catch (IllegalArgumentException exception) {
+			throw new IllegalArgumentException("Account identifiers must be UUIDs", exception);
+		}
+	}
+
+	private UUID paymentId(String reference) {
+		return UUID.fromString(reference.substring("PL-".length()));
 	}
 
 	private BillerServiceView findService(UUID id) {
@@ -429,10 +446,11 @@ public class PaymentProcessingService implements PaymentResolutionPort {
 		}
 	}
 
-	private record QuoteData(UUID serviceId, String billerCode, String billerReference, String customerInputs,
+	private record QuoteData(UUID agentAccountId, UUID serviceId, String billerCode, String billerReference, String customerInputs,
 			BigDecimal billAmount, BigDecimal feeAmount, BigDecimal totalAmount, Instant expiresAt) { }
 
-	private record ResolutionData(String ownerId, String status, BigDecimal billAmount, BigDecimal totalAmount) { }
+	private record ResolutionData(UUID paymentId, String ownerId, String status, UUID agentAccountId,
+			BigDecimal billAmount, BigDecimal feeAmount, BigDecimal totalAmount) { }
 
 	private record WalletData(String verificationLevel, Instant blockedUntil) { }
 }

@@ -31,7 +31,7 @@ public class SecurityConfiguration {
 				.authorizeHttpRequests(authorize -> authorize
 						.requestMatchers("/api/admin/**").hasRole("ADMIN")
 						.requestMatchers("/api/payments/wallet/agent-cash").hasRole("AGENT")
-						.requestMatchers("/api/payments/**").hasRole("CUSTOMER")
+						.requestMatchers("/api/payments/**").hasAnyRole("CUSTOMER", "AGENT")
 						.anyRequest().permitAll())
 				.sessionManagement(session -> session
 						.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

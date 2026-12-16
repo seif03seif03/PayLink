@@ -8,6 +8,7 @@ CREATE TABLE payment_wallet (
 CREATE TABLE payment_quote (
 	quote_id UUID PRIMARY KEY,
 	owner_id VARCHAR(255) NOT NULL,
+	agent_account_id UUID,
 	service_id UUID NOT NULL,
 	biller_code VARCHAR(100) NOT NULL,
 	biller_reference VARCHAR(255) NOT NULL,
@@ -16,11 +17,14 @@ CREATE TABLE payment_quote (
 	fee_amount NUMERIC(12,2) NOT NULL,
 	total_amount NUMERIC(12,2) NOT NULL,
 	expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+	consumed_at TIMESTAMP WITH TIME ZONE,
 	created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE payment_record (
+	payment_id UUID NOT NULL UNIQUE DEFAULT gen_random_uuid(),
 	payment_reference VARCHAR(255) PRIMARY KEY,
+	agent_account_id UUID,
 	owner_id VARCHAR(255) NOT NULL,
 	service_id UUID NOT NULL,
 	biller_code VARCHAR(100) NOT NULL,
@@ -45,12 +49,40 @@ CREATE TABLE payment_ledger_entry (
 	bucket VARCHAR(20) NOT NULL,
 	amount NUMERIC(12,2) NOT NULL,
 	created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+	operation_id VARCHAR(255),
 	CONSTRAINT ck_payment_ledger_bucket CHECK (bucket IN ('AVAILABLE', 'HELD')),
 	CONSTRAINT fk_payment_ledger_payment FOREIGN KEY (payment_reference)
 		REFERENCES payment_record(payment_reference)
 );
 
 CREATE INDEX idx_payment_ledger_owner_bucket ON payment_ledger_entry(owner_id, bucket);
+
+CREATE TABLE payment_wallet_operation (
+	operation_id VARCHAR(255) PRIMARY KEY,
+	payment_id UUID,
+	operation_type VARCHAR(40) NOT NULL,
+	request_fingerprint VARCHAR(64) NOT NULL,
+	created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+	CONSTRAINT fk_wallet_operation_payment FOREIGN KEY (payment_id)
+		REFERENCES payment_record(payment_id),
+	CONSTRAINT ck_wallet_operation_type CHECK (operation_type IN
+		('HOLD', 'CAPTURE', 'RELEASE', 'AGENT_CASH_TRANSFER'))
+);
+
+CREATE TABLE payment_financial_entry (
+	entry_id UUID PRIMARY KEY,
+	payment_id UUID NOT NULL,
+	operation_id VARCHAR(255) NOT NULL,
+	entry_type VARCHAR(40) NOT NULL,
+	account_id UUID,
+	amount NUMERIC(12,2) NOT NULL,
+	created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+	CONSTRAINT fk_payment_financial_entry_payment FOREIGN KEY (payment_id)
+		REFERENCES payment_record(payment_id),
+	CONSTRAINT uk_payment_financial_operation_type UNIQUE (operation_id, entry_type),
+	CONSTRAINT ck_payment_financial_entry_type CHECK (entry_type IN
+		('BILLER_SETTLEMENT', 'PAYLINK_FEE_INCOME', 'AGENT_COMMISSION'))
+);
 
 CREATE TABLE payment_idempotency (
 	owner_id VARCHAR(255) NOT NULL,

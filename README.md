@@ -66,11 +66,16 @@ The Docker Compose app reads configuration from environment variables:
 | `RECONCILIATION_DIRECTORY` | Directory containing `<BILLER>-<YYYY-MM-DD>.csv` files |
 | `BILLER_JOBS_ENABLED` | Opt in to durable submit/re-query jobs |
 
-Both scheduled integrations default to disabled. Do not enable them until the
-Payment Processing module provides the `PaymentResolutionPort`; without it,
-callbacks and jobs cannot safely resolve the payment state. Settlement CSV
-files use the header `payment_reference,biller_reference,amount,status`, with
-status values `SETTLED`, `REFUSED`, or `NOT_RECEIVED`.
+Both scheduled integrations default to disabled. Payment Processing now
+provides the `PaymentResolutionPort` used by callbacks, durable biller jobs,
+and reconciliation. Configure PostgreSQL, provider credentials, and the
+settlement directory before enabling either scheduler. Settlement CSV files
+use the header `payment_reference,biller_reference,amount,status`, with status
+values `SETTLED`, `REFUSED`, or `NOT_RECEIVED`.
+
+The simulated card top-up endpoint returns `501 Not Implemented` until a real
+payment-provider integration is available. Agent cash transfers require an
+`Idempotency-Key` header.
 
 The project targets Java 25. When validating locally with Java 21, the compiler
 override used for this branch is:

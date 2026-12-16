@@ -29,7 +29,7 @@ public class PaymentController {
 	public PaymentQuoteView quote(
 			@AuthenticationPrincipal Jwt jwt,
 			@Valid @RequestBody PaymentQuoteRequest request) {
-		return paymentService.quote(requireOwner(jwt), request);
+		return paymentService.quote(requireOwner(jwt), request, agentAccountId(jwt));
 	}
 
 	@PostMapping
@@ -38,7 +38,7 @@ public class PaymentController {
 			@AuthenticationPrincipal Jwt jwt,
 			@RequestHeader("Idempotency-Key") String idempotencyKey,
 			@RequestBody ConfirmPaymentRequest request) {
-		return paymentService.pay(requireOwner(jwt), request.quoteId(), idempotencyKey);
+		return paymentService.pay(requireOwner(jwt), request.quoteId(), idempotencyKey, agentAccountId(jwt));
 	}
 
 	@PostMapping("/wallet/card-topups")
@@ -51,8 +51,9 @@ public class PaymentController {
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	public void transferAgentCash(
 			@AuthenticationPrincipal Jwt jwt,
+			@RequestHeader("Idempotency-Key") String operationId,
 			@RequestBody AgentCashRequest request) {
-		paymentService.transferAgentCash(requireOwner(jwt), request.customerId(), request.amount());
+		paymentService.transferAgentCash(requireOwner(jwt), request.customerId(), request.amount(), operationId);
 	}
 
 	private String requireOwner(Jwt jwt) {
@@ -60,6 +61,14 @@ public class PaymentController {
 			throw new IllegalStateException("An authenticated customer is required");
 		}
 		return jwt.getSubject();
+	}
+
+	private UUID agentAccountId(Jwt jwt) {
+		if (jwt != null && jwt.getClaimAsStringList("roles") != null
+				&& jwt.getClaimAsStringList("roles").contains("AGENT")) {
+			return UUID.fromString(requireOwner(jwt));
+		}
+		return null;
 	}
 
 	public record ConfirmPaymentRequest(UUID quoteId) {

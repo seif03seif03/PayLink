@@ -6,11 +6,10 @@
 
 ## Status
 
-The Ahmed-owned Phase 2 modules are implemented on this branch. The remaining
-end-to-end dependency is an implementation of `PaymentResolutionPort` in the
-Payment Processing module. Callback resolution, durable biller jobs, and
-reconciliation are deliberately not enabled by default until that port is
-wired in; these modules must not bypass Payment Processing's state machine.
+The Ahmed-owned Phase 2 modules and the Payment Processing resolution handoff
+are implemented on this branch. Callback resolution, durable biller jobs, and
+reconciliation use `PaymentResolutionPort` and remain disabled by default so
+they are enabled only after provider and settlement configuration is ready.
 
 ## Completed
 
@@ -60,30 +59,32 @@ wired in; these modules must not bypass Payment Processing's state machine.
 - [x] H2 persistence tests; PostgreSQL remains the production database.
 - [x] In-process Spring application event for settlement-file alerts.
 - [x] ER diagram updated for the catalog and Phase 2 persistence tables.
+- [x] Payment Processing implements and wires `PaymentResolutionPort` for
+  callbacks, durable jobs, and reconciliation.
 
 ## Remaining integration and verification
 
-- [ ] Implement and wire `PaymentResolutionPort` from the Payment Processing
-  module. Until then, callback processing reports unavailable integration and
-  scheduled jobs/reconciliation must remain disabled.
 - [ ] Confirm the shared event/audit contracts with the owning modules; this
   branch persists catalog audit records directly and publishes settlement
   alerts, but does not define a cross-module event schema.
-- [ ] Run Flyway migrations `V401`–`V404` against PostgreSQL 17. Local Docker
+- [ ] Run Flyway migrations `V401`–`V407` against PostgreSQL 17. Local Docker
   is unavailable, and H2 tests do not validate PostgreSQL-specific SQL.
 - [ ] Run CI/full verification with Java 25. The local machine only has Java
   21; local validation therefore uses a compiler-release override.
-- [ ] Complete cross-module end-to-end and load tests once Payment Processing
-  is available. The branch does not claim the 100 payments/second NFR or
-  coverage target as verified.
+- [ ] Run cross-module end-to-end and load tests against PostgreSQL and the
+  configured provider integrations. The branch does not claim the 100
+  payments/second NFR or coverage target as verified.
 
 ## Validation record
 
-- `mvnw -Dmaven.compiler.release=21 clean verify`: passed; 28 tests, 0
-  failures/errors/skips, and zero Checkstyle violations.
-- Targeted adapter, monitor-isolation, and reconciliation tests: passed.
-- Not verified: Java 25 CI, live PostgreSQL migrations, and cross-module
-  payment resolution.
+- `mvn -f tmp/isolated-pom.xml -Dmaven.compiler.release=21 verify`: passed;
+  37 tests, 0 failures/errors/skips, and zero Checkstyle violations. Java 21
+  was used with a compiler-release override because Java 25 is unavailable
+  locally.
+- Payment resolution now wires callbacks, durable jobs, and reconciliation;
+  the full Spring context test suite passed.
+- Not verified: Java 25 CI, live PostgreSQL migrations, and provider-backed
+  end-to-end/load behavior.
 
 ## Runtime configuration
 
