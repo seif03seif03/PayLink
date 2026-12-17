@@ -6,7 +6,7 @@ Statuses: NOT STARTED, IN PROGRESS, BLOCKED, IMPLEMENTED, TESTED, REVIEWED, COMP
 
 ## Module 1 — Audit
 
-Existing implementation: AUD-01 record model and PostgreSQL persistence are committed. AUD-02 and AUD-03 are missing. The shared `AuditPort` and `AuditRecordCommand` contract is defined on Seif's Phase 2 branch; the contract owner table assigns the audit port to Nada's module. Use that shape without modifying Seif's business modules. Migration V418 follows the team's V401–V417 Phase 2 sequence.
+Existing implementation: AUD-01–03 are implemented and committed locally. The Audit PR and develop integration remain pending. The shared `AuditPort` and `AuditRecordCommand` contracts now match current develop. Migration V418 follows the team's V401–V417 Phase 2 sequence.
 
 ### AUD-01 — Define audit record and persistence — COMPLETED
 - Scope/deliverable: immutable `AuditRecord`, JPA entity/repository, unique operation ID, and V418 append-only schema with PostgreSQL update/delete trigger.
