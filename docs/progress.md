@@ -10,7 +10,7 @@ Existing implementation: AUD-01–03 are implemented and committed locally. The 
 
 ### AUD-01 — Define audit record and persistence — COMPLETED
 - Scope/deliverable: immutable `AuditRecord`, JPA entity/repository, unique operation ID, and V418 append-only schema with PostgreSQL update/delete trigger.
-- Acceptance/tests: four domain tests, three H2 persistence tests; full Maven verification (9 tests) passed. PostgreSQL 17 applied V418; app/Hibernate startup passed; UPDATE and DELETE were rejected. Reviewed model/schema mapping and immutability.
+- Acceptance/tests: four domain tests, three H2 persistence tests; full Maven verification (9 tests) passed. The original V410 schema was applied to PostgreSQL 17 and UPDATE/DELETE were rejected. To coexist with current develop, the same schema is now V418; fresh PostgreSQL verification of V418 remains pending.
 - Commit: `0325756 feat(audit): add immutable audit record persistence`.
 
 ### AUD-02 — Implement the idempotent AuditPort writer — COMPLETED
@@ -34,18 +34,22 @@ Existing implementation: AUD-01–03 are implemented and committed locally. The 
 - Likely files: audit query DTO/service/repository and `src/test/java/com/paylink/audit/*`.
 - Complexity: Medium. Risk: avoid exposing sensitive state snapshots or creating consumer-specific audit logic.
 
-Audit module implementation, tests, and review are complete for AUD-01–03. Docs and prompt log are updated. The module is awaiting its task commit(s), Audit-only PR to `develop`, Nada's merge approval, and verified develop integration. Accounts cannot start until that integration gate is met.
+Audit module implementation, tests, and review are complete for AUD-01–03. The module is awaiting its Audit-only PR to `develop`, Nada's merge approval, and verified develop integration. Nada explicitly directed Accounts to proceed while that gate remains pending.
 
 ## Module 2 — Accounts
 
-Existing implementation: none on `develop`/Nada branch beyond AUD-01. Requirements specify customer and agent accounts, registration, profile, BASIC/VERIFIED levels, admin verification, blocking/unblocking, and public account status. Authentication authorization infrastructure and the shared AccountPort contract are on teammate Phase 2 work and must be aligned before implementation.
+Existing implementation: ACC-01 is in progress. Current develop supplies the frozen AccountPort, AccountSnapshot, AccountStatus and VerificationLevel contracts, plus authentication authorization infrastructure. This task defines Customer/Agent/Staff account data, profile, BASIC/VERIFIED level, lifecycle status, phone uniqueness and persistence. Registration, verification decisions, and public status behavior remain in later Accounts tasks.
 
-### ACC-01 — Define account domain and persistence — NOT STARTED
-- Purpose/scope: customer/agent types, BASIC/VERIFIED level, active/blocked/closed status, phone uniqueness, profile fields, persistence and initial schema.
-- Dependencies: Audit module integrated into `develop`; shared AccountPort/schema conventions aligned.
-- Expected behavior/tests: valid and invalid states, phone uniqueness, field validation, status invariants, persistence round trip; TDD begins with missing domain/entity tests.
-- Acceptance/deliverable: model and schema satisfy FR-1/2 and public snapshot needs without including credential secrets in snapshots.
-- Likely files: `accounts/domain`, `accounts/infrastructure`, migration, focused tests. Complexity Medium; risk migration sequence/security boundaries.
+### ACC-01 — Define account domain and persistence — COMPLETED
+- Purpose/scope: Customer, Agent, and Staff types with Admin/Support roles; BASIC/VERIFIED level; ACTIVE/BLOCKED/CLOSED status and optional block expiry; phone uniqueness; profile and password-hash persistence; initial schema.
+- Dependencies: current develop merged locally; contracts in `com.paylink.contracts.account`; AuditPort available for later tasks.
+- Expected behavior/tests: new customer/agent/staff defaults, required field and length validation, staff-role invariants, block-expiry/status invariant, password-hash redaction in diagnostics, phone uniqueness, JPA round-trip, V419 migration ordering and SQL checks.
+- TDD: RED confirmed as compilation errors for missing `UserAccount`, `AccountType`, entity/repository; GREEN adds immutable domain aggregate, staff role, JPA mapping, V419 and tests.
+- Acceptance/deliverable: model and schema satisfy account identity needs; staff authorization role is explicit; exact phone is unique; credentials are never included in `toString`; persistence returns equal domain state.
+- Likely files: `src/main/java/com/paylink/account/domain/*`, `src/main/java/com/paylink/account/infrastructure/*`, `V419__accounts.sql`, and `src/test/java/com/paylink/account/*`. Complexity Medium; risk password-hash exposure, schema ordering and migration parity.
+- TDD evidence: first run failed to compile because account domain and persistence types were missing. The minimum model, JPA mapping and V419 migration followed. Seven domain, three H2 persistence, and two migration tests pass; Checkstyle clean. Fresh PostgreSQL 17 accepted all 19 migration SQL files in version order; `user_account` exists and the database rejects STAFF without a role.
+- Regression/review: `./mvnw -B clean verify` on Java 25 passed 197 tests, zero failures/errors, Checkstyle clean, JaCoCo coverage checks met. Reviewed account field/database lengths, customer/agent/staff role invariants, status expiry invariant, unique phone constraint, and secret-safe `toString`.
+- Commit: pending.
 
 ### ACC-02 — Register customers and agents — NOT STARTED
 - Purpose/scope: registration application service and approved API boundary; initialize account BASIC and coordinate creation without duplicating wallet behavior.
