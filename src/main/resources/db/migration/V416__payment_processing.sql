@@ -22,7 +22,7 @@ CREATE TABLE payment_quote (
 );
 
 CREATE TABLE payment_record (
-	payment_id UUID NOT NULL UNIQUE DEFAULT gen_random_uuid(),
+	payment_id UUID DEFAULT gen_random_uuid() NOT NULL UNIQUE,
 	payment_reference VARCHAR(255) PRIMARY KEY,
 	agent_account_id UUID,
 	owner_id VARCHAR(255) NOT NULL,
@@ -84,25 +84,25 @@ CREATE TABLE payment_financial_entry (
 		('BILLER_SETTLEMENT', 'PAYLINK_FEE_INCOME', 'AGENT_COMMISSION'))
 );
 
-CREATE TABLE payment_idempotency (
+CREATE TABLE payment_record_idempotency (
 	owner_id VARCHAR(255) NOT NULL,
 	idempotency_key VARCHAR(255) NOT NULL,
 	request_fingerprint VARCHAR(64) NOT NULL,
 	payment_reference VARCHAR(255) NOT NULL,
 	created_at TIMESTAMP WITH TIME ZONE NOT NULL,
 	PRIMARY KEY (owner_id, idempotency_key),
-	CONSTRAINT fk_payment_idempotency_payment FOREIGN KEY (payment_reference)
+	CONSTRAINT fk_payment_record_idempotency_payment FOREIGN KEY (payment_reference)
 		REFERENCES payment_record(payment_reference)
 );
 
-CREATE TABLE payment_attempt (
+CREATE TABLE payment_record_attempt (
 	owner_id VARCHAR(255) NOT NULL,
 	idempotency_key VARCHAR(255) NOT NULL,
 	attempted_at TIMESTAMP WITH TIME ZONE NOT NULL,
 	PRIMARY KEY (owner_id, idempotency_key)
 );
 
-CREATE INDEX idx_payment_attempt_window ON payment_attempt(owner_id, attempted_at);
+CREATE INDEX idx_payment_record_attempt_window ON payment_record_attempt(owner_id, attempted_at);
 
 CREATE TABLE payment_resolution_event (
 	resolution_id VARCHAR(255) PRIMARY KEY,

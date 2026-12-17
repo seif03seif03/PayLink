@@ -67,10 +67,11 @@ they are enabled only after provider and settlement configuration is ready.
 - [ ] Confirm the shared event/audit contracts with the owning modules; this
   branch persists catalog audit records directly and publishes settlement
   alerts, but does not define a cross-module event schema.
-- [ ] Run Flyway migrations `V401`–`V407` against PostgreSQL 17. Local Docker
-  is unavailable, and H2 tests do not validate PostgreSQL-specific SQL.
-- [ ] Run CI/full verification with Java 25. The local machine only has Java
-  21; local validation therefore uses a compiler-release override.
+- [x] Verified the combined V401–V416 chain on PostgreSQL 17.12. An upgrade
+  from the team's V415 applied only V416 and preserved existing account data.
+  The former owner-based payment script now uses payment_record_attempt and
+  payment_record_idempotency. Use V405–V415 from the team branch when integrating.
+- [ ] Run hosted CI. Local Java 25 verification of the compatibility branch passed.
 - [ ] Run cross-module end-to-end and load tests against PostgreSQL and the
   configured provider integrations. The branch does not claim the 100
   payments/second NFR or coverage target as verified.
@@ -83,8 +84,9 @@ they are enabled only after provider and settlement configuration is ready.
   locally.
 - Payment resolution now wires callbacks, durable jobs, and reconciliation;
   the full Spring context test suite passed.
-- Not verified: Java 25 CI, live PostgreSQL migrations, and provider-backed
-  end-to-end/load behavior.
+- Java 25 compatibility branch verification passed all 37 tests. The combined
+  migrations passed 41 database tests in the team workspace. Hosted CI and
+  provider-backed end-to-end and load testing remain open.
 
 ## Runtime configuration
 

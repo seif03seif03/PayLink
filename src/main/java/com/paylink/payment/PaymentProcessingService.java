@@ -163,13 +163,13 @@ public class PaymentProcessingService implements PaymentResolutionPort {
 	private PaymentSubmission reserve(String ownerId, UUID quoteId, String key, String reference, UUID agentAccountId) {
 		List<PaymentReceipt> prior = jdbc.query("""
 				SELECT p.payment_reference, p.status, p.bill_amount, p.fee_amount, p.total_amount
-				FROM payment_idempotency i JOIN payment_record p ON p.payment_reference = i.payment_reference
+				FROM payment_record_idempotency i JOIN payment_record p ON p.payment_reference = i.payment_reference
 				WHERE i.owner_id = ? AND i.idempotency_key = ?
 				""", (rs, row) -> new PaymentReceipt(rs.getString(1), rs.getString(2),
 				rs.getBigDecimal(3), rs.getBigDecimal(4), rs.getBigDecimal(5)), ownerId, key);
 		if (!prior.isEmpty()) {			PaymentReceipt old = prior.getFirst();
 			String oldFingerprint = jdbc.queryForObject(
-					"SELECT request_fingerprint FROM payment_idempotency WHERE owner_id = ? AND idempotency_key = ?",
+					"SELECT request_fingerprint FROM payment_record_idempotency WHERE owner_id = ? AND idempotency_key = ?",
 					String.class, ownerId, key);
 			if (!fingerprint(quoteId.toString()).equals(oldFingerprint)) {
 				throw new IdempotencyConflictException();
@@ -242,7 +242,7 @@ public class PaymentProcessingService implements PaymentResolutionPort {
 				Timestamp.from(now), reference);
 		jdbc.update("INSERT INTO payment_status_history VALUES (?, ?, ?, ?, ?, ?)", UUID.randomUUID(),
 			reference, "INITIATED", "FUNDS_HELD", "Funds reserved", Timestamp.from(now));
-		jdbc.update("INSERT INTO payment_idempotency VALUES (?, ?, ?, ?, ?)", ownerId, key,
+		jdbc.update("INSERT INTO payment_record_idempotency VALUES (?, ?, ?, ?, ?)", ownerId, key,
 			fingerprint(quoteId.toString()), reference, Timestamp.from(now));
 		return new PaymentSubmission(quote.billerCode(), reference, quote.billerReference(), quote.billAmount(),
 			deserialize(quote.customerInputs()));
@@ -267,14 +267,14 @@ public class PaymentProcessingService implements PaymentResolutionPort {
 		if (!wallet.isEmpty() && wallet.getFirst() != null && wallet.getFirst().isAfter(clock.instant())) {
 			return false;
 		}
-		int inserted = jdbc.update("INSERT INTO payment_attempt VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+		int inserted = jdbc.update("INSERT INTO payment_record_attempt VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
 				ownerId, idempotencyKey, Timestamp.from(clock.instant()));
 		if (inserted == 0) {
 			return true;
 		}
 		Instant now = clock.instant();
 		Integer attemptCount = jdbc.queryForObject(
-				"SELECT COUNT(*) FROM payment_attempt WHERE owner_id = ? AND attempted_at > ?",
+				"SELECT COUNT(*) FROM payment_record_attempt WHERE owner_id = ? AND attempted_at > ?",
 				Integer.class, ownerId, Timestamp.from(now.minusSeconds(60)));
 		if (attemptCount != null && attemptCount > 5) {
 			jdbc.update("UPDATE payment_wallet SET blocked_until = ? WHERE owner_id = ?",

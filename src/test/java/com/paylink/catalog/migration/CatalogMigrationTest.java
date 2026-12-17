@@ -56,8 +56,9 @@ class CatalogMigrationTest {
 	@Test
 	void paymentMigrationUsesAUniqueVersionAndContainsWalletAndQuoteInvariants() throws IOException {
 		Path migrationDirectory = Path.of("src/main/resources/db/migration");
-		Path paymentMigration = migrationDirectory.resolve("V407__payment_processing.sql");
+		Path paymentMigration = migrationDirectory.resolve("V416__payment_processing.sql");
 		assertTrue(Files.exists(paymentMigration));
+		assertFalse(Files.exists(migrationDirectory.resolve("V407__payment_processing.sql")));
 		assertFalse(Files.exists(migrationDirectory.resolve("V406__payment_processing.sql")));
 
 		String sql = Files.readString(paymentMigration, StandardCharsets.UTF_8).toUpperCase();
@@ -65,5 +66,7 @@ class CatalogMigrationTest {
 		assertTrue(sql.contains("AGENT_ACCOUNT_ID UUID"));
 		assertTrue(sql.contains("CREATE TABLE PAYMENT_WALLET_OPERATION"));
 		assertTrue(sql.contains("CREATE TABLE PAYMENT_FINANCIAL_ENTRY"));
+		assertTrue(sql.contains("CREATE TABLE PAYMENT_RECORD_ATTEMPT"));
+		assertTrue(sql.contains("CREATE TABLE PAYMENT_RECORD_IDEMPOTENCY"));
 	}
 }
