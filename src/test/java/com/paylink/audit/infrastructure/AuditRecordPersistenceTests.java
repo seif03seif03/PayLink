@@ -6,18 +6,29 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.lang.reflect.Field;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.paylink.audit.domain.AuditRecord;
+import com.paylink.audit.application.AuditOperationConflictException;
+import com.paylink.audit.application.AuditRecordWriter;
+import com.paylink.contracts.audit.AuditPort;
+import com.paylink.contracts.audit.AuditRecordCommand;
 import org.hibernate.annotations.Immutable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.context.annotation.Import;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @DataJpaTest(properties = {"spring.flyway.enabled=false",
 		"spring.jpa.hibernate.ddl-auto=create-drop"})
+@Import({AuditRecordWriter.class, JpaAuditRecordStore.class})
 class AuditRecordPersistenceTests {
 
 	private static final AuditRecord RECORD = new AuditRecord(UUID.randomUUID(),
@@ -30,6 +41,12 @@ class AuditRecordPersistenceTests {
 
 	@Autowired
 	private AuditRecordRepository repository;
+
+	@Autowired
+	private AuditPort auditPort;
+
+	@Autowired
+	private PlatformTransactionManager transactionManager;
 
 	@Test
 	void persistsAllAuditFieldsAndFindsRecordByOperationId() {
@@ -65,5 +82,50 @@ class AuditRecordPersistenceTests {
 		assertEquals("Payment completed", repository.findById(stored.getId())
 				.orElseThrow().getReason());
 		assertNotNull(AuditRecordEntity.class.getAnnotation(Immutable.class));
+	}
+
+	@Test
+	void auditPortReplayAppendsOnlyOneMatchingRecord() {
+		AuditRecordCommand command = new AuditRecordCommand(UUID.randomUUID(), UUID.randomUUID(),
+				"PAYMENT_CAPTURED", "Payment completed", RECORD.occurredAt(),
+				"audit-port-replay");
+
+		auditPort.record(command);
+		auditPort.record(command);
+
+		assertEquals(new AuditRecord(command.actorAccountId(), command.paymentId(), null,
+				command.action(), command.reason(), command.occurredAt(), command.operationId(),
+				null, null), repository.findByOperationId(command.operationId()).orElseThrow()
+					.toDomain());
+	}
+
+	@Test
+	void auditPortRejectsConflictingReuseOfAnOperationId() {
+		AuditRecordCommand first = new AuditRecordCommand(UUID.randomUUID(), UUID.randomUUID(),
+				"PAYMENT_CAPTURED", "Payment completed", RECORD.occurredAt(),
+				"audit-port-conflict");
+		AuditRecordCommand second = new AuditRecordCommand(first.actorAccountId(),
+				first.paymentId(), first.action(), "Different reason", first.occurredAt(),
+				first.operationId());
+
+		auditPort.record(first);
+
+		assertThrows(AuditOperationConflictException.class, () -> auditPort.record(second));
+	}
+
+	@Test
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	void auditWriteJoinsAndRollsBackWithTheCallerTransaction() {
+		AuditRecordCommand command = new AuditRecordCommand(UUID.randomUUID(), UUID.randomUUID(),
+				"ACCOUNT_BLOCKED", "Support investigation", RECORD.occurredAt(),
+				"audit-port-rollback");
+		TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+
+		assertThrows(IllegalStateException.class, () -> transaction.execute(status -> {
+			auditPort.record(command);
+			throw new IllegalStateException("rollback owning operation");
+		}));
+
+		assertEquals(Optional.empty(), repository.findByOperationId(command.operationId()));
 	}
 }
