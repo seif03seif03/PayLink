@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
+import jakarta.persistence.EntityManager;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,10 +26,12 @@ public class DailyPaymentLimitReservationService implements DailyPaymentLimitPor
 
 	private final DailyPaymentLimitReservationRepository reservationRepository;
 	private final DailyPaymentLimitLockRepository lockRepository;
+	private final EntityManager entityManager;
 
 	public DailyPaymentLimitReservationService(
 			DailyPaymentLimitReservationRepository reservationRepository,
-			DailyPaymentLimitLockRepository lockRepository) {
+			DailyPaymentLimitLockRepository lockRepository, EntityManager entityManager) {
+		this.entityManager = Objects.requireNonNull(entityManager);
 		this.reservationRepository = Objects.requireNonNull(reservationRepository,
 				"reservationRepository must not be null");
 		this.lockRepository = Objects.requireNonNull(lockRepository,
@@ -78,10 +82,10 @@ public class DailyPaymentLimitReservationService implements DailyPaymentLimitPor
 		if (existing == null) {
 			return;
 		}
-		lockAccount(existing.getAccountId());
-		existing = reservationRepository.findById(operationId).orElseThrow();
+		lockAndRefresh(existing);
 		if (existing.getStatus() == PaymentLimitReservationStatus.RESERVED) {
 			existing.release();
+			reservationRepository.flush();
 		}
 	}
 
@@ -91,9 +95,15 @@ public class DailyPaymentLimitReservationService implements DailyPaymentLimitPor
 		requireOperationId(operationId);
 		DailyPaymentLimitReservation existing = reservationRepository.findById(operationId)
 				.orElseThrow(() -> new IllegalArgumentException("daily limit reservation not found"));
-		lockAccount(existing.getAccountId());
-		existing = reservationRepository.findById(operationId).orElseThrow();
+		lockAndRefresh(existing);
 		existing.commit();
+		reservationRepository.flush();
+	}
+
+	private void lockAndRefresh(DailyPaymentLimitReservation reservation) {
+		lockAccount(reservation.getAccountId());
+		// A second findById would return the state cached before we acquired the account lock.
+		entityManager.refresh(reservation);
 	}
 
 	private void lockAccount(UUID accountId) {

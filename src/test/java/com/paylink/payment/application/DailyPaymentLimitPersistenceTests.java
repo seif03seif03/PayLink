@@ -2,6 +2,7 @@ package com.paylink.payment.application;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
@@ -20,10 +21,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.paylink.PaylinkTestPorts;
 import com.paylink.contracts.common.Money;
 import com.paylink.contracts.payment.DailyPaymentLimitPort;
+import com.paylink.payment.domain.PaymentLimitReservationStatus;
 import com.paylink.payment.infrastructure.DailyPaymentLimitReservationRepository;
 
 @SpringBootTest(properties = {
@@ -46,6 +49,36 @@ class DailyPaymentLimitPersistenceTests {
 	@BeforeEach
 	void clearReservations() {
 		reservationRepository.deleteAllInBatch();
+	}
+
+	@Test
+	void staleReleaseCannotUndoAnotherTransactionsCommit(@Autowired TransactionTemplate transactions) {
+		String operation = "concurrent-commit";
+		assertTrue(dailyLimits.reserve(UUID.randomUUID(), operation, DAILY_LIMIT, DAILY_LIMIT, DAY_START, DAY_END));
+		transactions.executeWithoutResult(tx -> {
+			assertEquals(PaymentLimitReservationStatus.RESERVED,
+					reservationRepository.findById(operation).orElseThrow().getStatus());
+			java.util.concurrent.CompletableFuture.runAsync(() -> dailyLimits.commit(operation))
+					.orTimeout(5, TimeUnit.SECONDS).join();
+			dailyLimits.release(operation);
+		});
+		assertEquals(PaymentLimitReservationStatus.COMMITTED,
+				reservationRepository.findById(operation).orElseThrow().getStatus());
+	}
+
+	@Test
+	void staleCommitCannotRestoreAReleasedReservation(@Autowired TransactionTemplate transactions) {
+		String operation = "concurrent-release";
+		assertTrue(dailyLimits.reserve(UUID.randomUUID(), operation, DAILY_LIMIT, DAILY_LIMIT, DAY_START, DAY_END));
+		assertThrows(IllegalStateException.class, () -> transactions.executeWithoutResult(tx -> {
+			assertEquals(PaymentLimitReservationStatus.RESERVED,
+					reservationRepository.findById(operation).orElseThrow().getStatus());
+			java.util.concurrent.CompletableFuture.runAsync(() -> dailyLimits.release(operation))
+					.orTimeout(5, TimeUnit.SECONDS).join();
+			dailyLimits.commit(operation);
+		}));
+		assertEquals(PaymentLimitReservationStatus.RELEASED,
+				reservationRepository.findById(operation).orElseThrow().getStatus());
 	}
 
 	@Test

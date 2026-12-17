@@ -4,9 +4,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.stereotype.Service;
+
 import com.paylink.payment.domain.Payment;
 
 /** Read-only use case for retrieving a payment's current status and immutable transition history. */
+@Service
 public final class PaymentQueryService {
 
 	private final PaymentReadRepository paymentReadRepository;

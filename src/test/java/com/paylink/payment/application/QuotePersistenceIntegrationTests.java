@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import com.paylink.PaylinkTestPorts;
 import com.paylink.contracts.common.Money;
@@ -32,6 +33,20 @@ class QuotePersistenceIntegrationTests {
 
 	@Autowired
 	private QuotePort quotePort;
+
+	@Test
+	void savingTheSameSnapshotCannotReopenAConsumedQuote() {
+		var quote = quote();
+		quotePort.save(quote);
+		quotePort.consume(consumption(quote, ACCOUNT_ID, BILLER_CODE, SERVICE_CODE, AGENT_ID,
+				FINGERPRINT, CREATED_AT.plusSeconds(1)));
+
+		assertThrows(DataIntegrityViolationException.class, () -> quotePort.save(quote));
+		var replay = assertThrows(QuoteConsumptionException.class, () -> quotePort.consume(
+				consumption(quote, ACCOUNT_ID, BILLER_CODE, SERVICE_CODE, AGENT_ID,
+						FINGERPRINT, CREATED_AT.plusSeconds(2))));
+		assertEquals(QuoteConsumptionException.Reason.ALREADY_CONSUMED, replay.reason());
+	}
 
 	@Test
 	void consumesTheExactPersistedSnapshotOnce() {

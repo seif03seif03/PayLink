@@ -9,7 +9,7 @@ import java.util.UUID;
 
 import com.paylink.contracts.payment.PaymentStatus;
 
-/** In-memory aggregate; persistence is introduced after the reviewed JPA/Flyway merge. */
+/** Payment aggregate with a validated transition history. */
 public final class Payment {
 
 	private final UUID id;
@@ -41,11 +41,15 @@ public final class Payment {
 	}
 
 	public void transitionTo(PaymentStatus nextStatus, String reason) {
+		transitionAt(nextStatus, reason, clock.instant());
+	}
+
+	public void transitionAt(PaymentStatus nextStatus, String reason, Instant changedAt) {
 		Objects.requireNonNull(nextStatus, "nextStatus must not be null");
 		PaymentStateMachine.requireAllowed(status, nextStatus);
 		PaymentStatus previousStatus = status;
 		status = nextStatus;
-		statusHistory.add(new PaymentStatusHistory(previousStatus, nextStatus, reason, Instant.now(clock)));
+		statusHistory.add(new PaymentStatusHistory(previousStatus, nextStatus, reason, changedAt));
 	}
 
 	private static String requireReference(String reference) {

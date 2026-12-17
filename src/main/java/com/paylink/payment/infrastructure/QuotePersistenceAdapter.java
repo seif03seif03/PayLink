@@ -2,6 +2,8 @@ package com.paylink.payment.infrastructure;
 
 import java.util.Objects;
 
+import jakarta.persistence.EntityManager;
+
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,16 +17,19 @@ import com.paylink.contracts.payment.QuoteSnapshot;
 @Repository
 public class QuotePersistenceAdapter implements QuotePort {
 	private final QuoteSnapshotRepository repository;
+	private final EntityManager entityManager;
 
-	public QuotePersistenceAdapter(QuoteSnapshotRepository repository) {
+	public QuotePersistenceAdapter(QuoteSnapshotRepository repository, EntityManager entityManager) {
 		this.repository = Objects.requireNonNull(repository, "repository must not be null");
+		this.entityManager = Objects.requireNonNull(entityManager);
 	}
 
 	@Override
 	@Transactional
 	public void save(QuoteSnapshot quote) {
-		repository.saveAndFlush(QuoteSnapshotEntity.from(
-				Objects.requireNonNull(quote, "quote must not be null")));
+		// A merge on an assigned UUID would reset an existing quote's consumption markers.
+		entityManager.persist(QuoteSnapshotEntity.from(Objects.requireNonNull(quote, "quote must not be null")));
+		entityManager.flush();
 	}
 
 	@Override

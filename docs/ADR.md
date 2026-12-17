@@ -109,7 +109,7 @@ When adding an ADR, use the next number, record the real decision date or `Unkno
 
 **Alternatives Considered:** A relational database is required by the brief; the framework decision record specifically selects PostgreSQL 17. No NoSQL alternative analysis was recorded.
 
-**Consequences:** Constraints, decimal precision, unique keys, and effective-window exclusion rules can be enforced by the database. Migration sequence becomes a shared integration concern: fee migration V405 depends on catalog tables V401–V404 owned by Ahmed. Those catalog migrations are not present in the current checkout, so a fresh full migration chain requires teammate integration.
+**Consequences:** The database enforces constraints, decimal precision, unique keys and effective windows. This checkout includes the catalog prerequisites V401–V404 for fee migration V405. The [combined migration sequence](phase2-contracts.md#database-migrations) keeps the existing V407 and V410 table layouts intact and adds the incoming owner-based payment records at V416.
 
 **Implementation Evidence:** [requirements sign-off](requirements.md); [application database configuration](../src/main/resources/application.properties); [V405 fee migration](../src/main/resources/db/migration/V405__fee_promotion_and_limit_rules.sql); [V406 quote migration](../src/main/resources/db/migration/V406__quote_snapshots.sql); [progress integration blocker](progress.md).
 
@@ -209,7 +209,7 @@ When adding an ADR, use the next number, record the real decision date or `Unkno
 
 **Alternatives Considered:** No transition implementation alternative was documented. The brief calls for the lifecycle and State pattern; current code implements a transition-map state machine, not separate GoF state objects. The choice of map representation is implementation evidence; its original rationale is not documented.
 
-**Consequences:** Invalid transitions are rejected and lifecycle rules have focused tests. The current `Payment` aggregate is in-memory; durable payment persistence and full payment orchestration are not yet present in this checkout.
+**Consequences:** Invalid transitions are rejected. [PaymentExecutionStore](../src/main/java/com/paylink/payment/infrastructure/PaymentExecutionStore.java) reconstructs held and submitted payments from ordered transitions. For a rejection before submission, the original idempotency result supplies the transition, reason and timestamp. Wallet and biller integration still use test adapters.
 
 **Implementation Evidence:** [PaymentStateMachine](../src/main/java/com/paylink/payment/domain/PaymentStateMachine.java); [Payment aggregate](../src/main/java/com/paylink/payment/domain/Payment.java); [transition tests](../src/test/java/com/paylink/payment/domain/PaymentStateMachineTests.java); [payment state diagram](design/payment-state-diagram.mmd); [contract outcome semantics](phase2-contracts.md).
 
@@ -309,7 +309,7 @@ When adding an ADR, use the next number, record the real decision date or `Unkno
 
 **Alternatives Considered:** The initial CI prompt omitted Java version, wrapper usage, pull-request triggers, dependency caching, and Docker build; the requirements correction log records those omissions and the chosen workflow. No broader CI provider comparison is documented.
 
-**Consequences:** Developers can use Docker without a host Maven cache, and the same wrapper verification runs in CI. The Compose file currently contains only the database and application, not the mock billers required by the brief. The CI workflow does not yet report coverage or deploy a stack, despite those requirements in the brief. Compose currently uses development credentials; production secret management is not established here.
+**Consequences:** Developers can use Docker without a host Maven cache. Maven verification measures line coverage with JaCoCo and enforces a 70% minimum across domain and application logic. CI reports coverage in the job summary. Compose contains the database and application with development credentials. Mock biller containers, deployment and production secret management remain open.
 
 **Implementation Evidence:** [Dockerfile](../Dockerfile); [Docker Compose](../docker-compose.yml); [GitHub Actions workflow](../.github/workflows/ci.yml); [README](../README.md); CI correction note in [requirements](requirements.md).
 
@@ -359,18 +359,18 @@ When adding an ADR, use the next number, record the real decision date or `Unkno
 
 ### ADR-017: Event-driven evolution for notifications and reconciliation
 
-**Status:** Proposed for implementation; event shape is defined, delivery architecture is not selected
+**Status:** In-process notification delivery implemented. Reconciliation and broker integration remain open.
 
 **Date:** Unknown
 
 **Context:** The brief requires an asynchronous flow and says Notifications and Reconciliation should evolve toward event-driven or service-based operation. The requirements pack still lists broker choice as an open instructor question.
 
-**Decision:** Keep a stable `PaymentOutcomeEvent` contract suitable for in-process events and a later broker, and publish only after payment commit per the contract notes. No event publisher/listener, broker, outbox, or Reconciliation implementation exists in this checkout; the transport choice remains open.
+**Decision:** Publish a stable `PaymentOutcomeEvent` within the settlement transaction and store a recovery deadline on the payment. Spring invokes the notification listener after commit. A separate executor creates durable work for each channel, acknowledges creation through the Payment port and schedules retries independently of settlement.
 
-**Alternatives Considered:** The brief permits in-process events first and a broker later, or an equivalent service split. The requirements list RabbitMQ and Redis Streams as examples, but no choice or comparative analysis is recorded.
+**Alternatives Considered:** In-process delivery keeps the current deployment simple. A transactional outbox and broker would support replay after a process failure but require a relay, retention rules and operational monitoring.
 
-**Consequences:** The event contract provides an integration boundary without prematurely coupling payment to a delivery transport. Durable delivery, duplicate suppression, retries, broker operations, and reconciliation remain unimplemented and must be designed before production use.
+**Consequences:** Rolled-back payments produce no notification. Committed work is deduplicated per event and channel. If the process stops before the listener acknowledges persistence, the worker [recovers the outcome](../src/main/java/com/paylink/payment/infrastructure/PaymentNotificationRecovery.java) from payment history. External delivery providers must still deduplicate on notification ID because a send can succeed before its database transaction commits.
 
-**Implementation Evidence:** [PaymentOutcomeEvent](../src/main/java/com/paylink/contracts/payment/PaymentOutcomeEvent.java); [notification contracts](../src/main/java/com/paylink/contracts/notification/); open broker question in [design.md](design.md); open notification/reconciliation tasks in [progress.md](progress.md); asynchronous architecture requirement in [brief](../tmp/pdfs/brief.txt) section 3.4.
+**Implementation Evidence:** [Payment execution](../src/main/java/com/paylink/payment/application/PaymentExecutionService.java), [notification listener](../src/main/java/com/paylink/notification/application/NotificationListener.java), [notification persistence](../src/main/java/com/paylink/notification/infrastructure/NotificationPersistenceAdapter.java) and [delivery tests](../src/test/java/com/paylink/notification/application/).
 
 **Related Decisions:** ADR-001, ADR-003, ADR-009, ADR-011.

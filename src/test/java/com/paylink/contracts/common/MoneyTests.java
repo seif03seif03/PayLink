@@ -15,6 +15,12 @@ class MoneyTests {
 	}
 
 	@Test
+	void rejectsNegativeAmounts() {
+		assertThrows(IllegalArgumentException.class, () -> Money.of(new BigDecimal("-10.00")));
+		assertThrows(IllegalArgumentException.class, () -> Money.rounded(new BigDecimal("-0.001")));
+	}
+
+	@Test
 	void roundsCalculatedAmountsHalfUpAtTheExplicitCalculationBoundary() {
 		assertEquals(new BigDecimal("1.24"), Money.rounded(new BigDecimal("1.235")).amount());
 	}

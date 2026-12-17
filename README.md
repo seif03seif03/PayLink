@@ -1,13 +1,15 @@
 # PayLink
 
-PayLink is a Java 25 Spring Boot backend for utility-bill payments from a digital wallet. This repository currently contains the Phase 1 application scaffold, Docker setup, CI workflow, and initial tests.
+PayLink is a Java 25 Spring Boot backend for utility-bill payments from a digital wallet. This Phase 2 branch implements fees, inquiry quotes, fraud checks, payment limits, payment execution and notifications. See the [module contracts](docs/phase2-contracts.md) for responsibilities and retry behavior.
+
+**Branch status** — The complete V401–V416 migration chain is included. Run Maven verification below to exercise these modules with H2 and test adapters. A standalone application startup still requires implementations of the Account, Wallet, Catalog and Biller Gateway ports. The public payment API is pending.
 
 ## Prerequisites
 
-- Docker Desktop with Docker Compose
-- Java 25 (only needed when running Maven directly)
+- Java 25 for Maven verification
+- Docker Desktop with Docker Compose for the integrated stack
 
-## Run with Docker
+## Run with Docker after integration
 
 From the repository root:
 
@@ -31,20 +33,22 @@ To also remove the local PostgreSQL data volume, run `docker compose down -v`.
 
 ## Build, lint, and test locally
 
-The Maven `verify` phase runs Checkstyle before compiling and executing tests.
+The Maven build runs Checkstyle, compiles the project, runs the tests and generates a JaCoCo coverage report. Verification requires at least 70% combined line coverage across the `domain` and `application` packages, including fee strategies.
 
 ```bash
-./mvnw -B verify
+./mvnw -B clean verify
 ```
 
 On Windows PowerShell, use:
 
 ```powershell
-.\mvnw.cmd -B verify
+.\mvnw.cmd -B clean verify
 ```
+
+Open `target/site/jacoco/index.html` for the full report. To run the payment flow tests alone, use `./mvnw -B -Dtest=PaymentFlowIntegrationTests test`.
 
 ## Continuous integration
 
-The [CI workflow](.github/workflows/ci.yml) runs on every push and pull request. It uses Temurin Java 25, runs `./mvnw -B verify`, and builds the Docker image without publishing it.
+The [CI workflow](.github/workflows/ci.yml) runs on every push and pull request. It uses Temurin Java 25, runs `./mvnw -B verify`, reports line coverage in the job summary and builds the Docker image without publishing it.
 
 Open the repository's **Actions** tab in GitHub to see the workflow status and logs.

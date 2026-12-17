@@ -13,13 +13,15 @@ import com.paylink.contracts.account.AccountPort;
 import com.paylink.contracts.account.AccountSnapshot;
 import com.paylink.contracts.account.AccountStatus;
 import com.paylink.contracts.fraud.FraudCheckRequest;
+import com.paylink.contracts.fraud.FraudCheckPort;
+import com.paylink.contracts.fraud.FraudDecision;
 import com.paylink.fraud.domain.PaymentAttempt;
 import com.paylink.fraud.domain.PaymentAttemptRepository;
 import com.paylink.fraud.domain.FraudAccountVelocityLockRepository;
 
 /** Checks the authoritative account status and durably records each first-seen attempt. */
 @Service
-public class PaymentAttemptService {
+public class PaymentAttemptService implements FraudCheckPort {
 	private static final Duration VELOCITY_WINDOW = Duration.ofSeconds(60);
 	private static final Duration VELOCITY_BLOCK = Duration.ofMinutes(10);
 	private static final long MAX_ATTEMPTS_PER_WINDOW = 5;
@@ -57,6 +59,9 @@ public class PaymentAttemptService {
 		if (rejectionReason == null && isVelocityLimitExceeded(request.accountId(), attemptedAt)) {
 			rejectionReason = VELOCITY_LIMIT_EXCEEDED;
 		}
+		if (rejectionReason == null && request.idempotencyConflict()) {
+			rejectionReason = "IDEMPOTENCY_KEY_CONFLICT";
+		}
 		PaymentAttempt attempt = new PaymentAttempt(request, attemptedAt, account.status(),
 				rejectionReason);
 		attemptRepository.saveAndFlush(attempt);
@@ -66,6 +71,14 @@ public class PaymentAttemptService {
 		}
 		return new PaymentAttemptDecision(attempt.getPaymentAttemptId(), rejectionReason == null,
 				rejectionReason);
+	}
+
+	@Override
+	@Transactional
+	public FraudDecision checkNewAttempt(FraudCheckRequest request) {
+		PaymentAttemptDecision decision = recordFirstSeen(request);
+		return decision.permitted() ? FraudDecision.allow() : FraudDecision.deny(
+				decision.rejectionReason());
 	}
 
 	private boolean isVelocityLimitExceeded(UUID accountId, Instant attemptedAt) {
