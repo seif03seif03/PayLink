@@ -15,7 +15,7 @@ Existing implementation: AUD-01–03 are implemented and committed locally. The 
 
 ### AUD-02 — Implement the idempotent AuditPort writer — COMPLETED
 - Purpose/scope: implement the frozen `AuditPort.record(AuditRecordCommand)` boundary, validate/map commands into `AuditRecord`, persist transactionally, and make exact operation retries harmless. Reuse AUD-01 storage; do not change Seif's payment/fraud logic.
-- Dependencies: AUD-01; shared contract shape in `origin/feature/seif-phase2` (`AuditPort`, `AuditRecordCommand`).
+- Dependencies: AUD-01; current `develop` shared `AuditPort`, `AuditRecordCommand` contracts.
 - Expected behavior/edge cases: first valid command appends; an exact replay with the same operation ID and payload is a no-op; reusing an operation ID with different data fails clearly; missing action/reason/time/operation ID is rejected; repository failures propagate so the surrounding REQUIRED transaction can roll back.
 - TDD: RED tests for absent port/service, exact replay, conflicting replay, invalid input, and persistence failure; GREEN implements minimum adapter/service; refactor to keep mapping and persistence boundary small.
 - Regression/integration: AUD-01 domain and H2 persistence suites; transaction test confirms a writer joins an existing transaction and a caller rollback removes the audit row.
@@ -38,7 +38,7 @@ Audit module implementation, tests, and review are complete for AUD-01–03. The
 
 ## Module 2 — Accounts
 
-Existing implementation: ACC-01 is in progress. Current develop supplies the frozen AccountPort, AccountSnapshot, AccountStatus and VerificationLevel contracts, plus authentication authorization infrastructure. This task defines Customer/Agent/Staff account data, profile, BASIC/VERIFIED level, lifecycle status, phone uniqueness and persistence. Registration, verification decisions, and public status behavior remain in later Accounts tasks.
+Existing implementation: ACC-01 is completed in commit `4378127`. Current develop supplies the frozen AccountPort, AccountSnapshot, AccountStatus and VerificationLevel contracts, plus authentication authorization infrastructure. Registration, verification decisions, and public status behavior remain in later Accounts tasks.
 
 ### ACC-01 — Define account domain and persistence — COMPLETED
 - Purpose/scope: Customer, Agent, and Staff types with Admin/Support roles; BASIC/VERIFIED level; ACTIVE/BLOCKED/CLOSED status and optional block expiry; phone uniqueness; profile and password-hash persistence; initial schema.
@@ -49,14 +49,15 @@ Existing implementation: ACC-01 is in progress. Current develop supplies the fro
 - Likely files: `src/main/java/com/paylink/account/domain/*`, `src/main/java/com/paylink/account/infrastructure/*`, `V419__accounts.sql`, and `src/test/java/com/paylink/account/*`. Complexity Medium; risk password-hash exposure, schema ordering and migration parity.
 - TDD evidence: first run failed to compile because account domain and persistence types were missing. The minimum model, JPA mapping and V419 migration followed. Seven domain, three H2 persistence, and two migration tests pass; Checkstyle clean. Fresh PostgreSQL 17 accepted all 19 migration SQL files in version order; `user_account` exists and the database rejects STAFF without a role.
 - Regression/review: `./mvnw -B clean verify` on Java 25 passed 197 tests, zero failures/errors, Checkstyle clean, JaCoCo coverage checks met. Reviewed account field/database lengths, customer/agent/staff role invariants, status expiry invariant, unique phone constraint, and secret-safe `toString`.
-- Commit: pending.
+- Commit: `4378127 feat(accounts): add account model and persistence`.
 
-### ACC-02 — Register customers and agents — NOT STARTED
+### ACC-02 — Register customers and agents — BLOCKED
 - Purpose/scope: registration application service and approved API boundary; initialize account BASIC and coordinate creation without duplicating wallet behavior.
-- Dependencies: ACC-01; Wallet creation contract must be agreed but Wallet implementation remains later in order.
+- Dependencies: ACC-01; an agreed wallet-provisioning integration contract is missing. Existing `WalletPort` has balance/hold/capture/release but no create/open operation. US-01 requires account, empty wallet and audit to commit or roll back atomically.
 - Expected behavior/tests: valid customer/agent registration, duplicate phone, invalid fields, atomic audit; hashed credential integration must use approved auth infrastructure.
-- Acceptance/deliverable: account created once, BASIC, duplicate rejected, audit failure rolls back; no wallet implementation in this task.
-- Likely files: account application/API/adapter and unit/integration tests. Complexity High; risk missing auth integration contract.
+- Acceptance/deliverable: account created once, BASIC, duplicate rejected, wallet initialized through the Wallet-owned contract, audit failure rolls back; no Wallet business logic in this task.
+- Likely files: account application/API/adapter and unit/integration tests. Complexity High; risk missing auth and wallet provisioning contracts.
+- Blocker/recommendation: define a Wallet-owned `WalletProvisioningPort.openWallet(accountId, accountType)` operation and implement its adapter in WAL-01, or agree on a transactional account-created event contract with Ahmed. Registration must call/publish through an agreed synchronous transaction boundary; do not invent a cross-module call.
 
 ### ACC-03 — Implement profile and verification decisions — NOT STARTED
 - Purpose/scope: profile updates, simulated verification request, admin approval/rejection and status/level transition.
