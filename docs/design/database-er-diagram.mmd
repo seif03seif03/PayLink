@@ -22,42 +22,21 @@ erDiagram
     varchar code UK
     varchar name
     boolean active
-    timestamp created_at
-    timestamp updated_at
   }
   BILLER_SERVICE {
     uuid service_id PK
     uuid biller_id FK
     varchar service_code
-    varchar name
     decimal min_amount
     decimal max_amount
     boolean active
-    timestamp created_at
-    timestamp updated_at
   }
   SERVICE_INPUT_FIELD {
     uuid field_id PK
     uuid service_id FK
     varchar field_name
-    varchar label
     varchar data_type
     boolean required
-    varchar regex
-    int min_length
-    int max_length
-    decimal min_value
-    decimal max_value
-    int display_order
-  }
-  CATALOG_AUDIT_RECORD {
-    uuid id PK
-    uuid operation_id UK
-    varchar actor
-    varchar action
-    varchar resource_type
-    varchar resource_id
-    timestamp occurred_at
   }
   FEE_RULE {
     uuid fee_rule_id PK
