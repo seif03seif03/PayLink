@@ -1,16 +1,16 @@
 ﻿# Nada Mostafa — Phase 2 Task Tracker
 
-Approved implementation order: Audit → Accounts → Ledger → Wallet. Work remains one module and one task at a time. Each task uses TDD; mark COMPLETED only after RED/GREEN evidence, regression tests, acceptance review, and required integration gates.
+Approved implementation order: Audit → Accounts → Ledger → Wallet. At Nada’s repeated direction, Accounts is proceeding before Audit’s develop merge; the Audit PR and integration gate remain pending. Work remains one module and one task at a time. Each task uses TDD; mark COMPLETED only after RED/GREEN evidence, regression tests, acceptance review, and required integration gates. The branch now includes the latest develop merge; Audit migration is V418 after develop migrations V401–V417.
 
 Statuses: NOT STARTED, IN PROGRESS, BLOCKED, IMPLEMENTED, TESTED, REVIEWED, COMPLETED.
 
 ## Module 1 — Audit
 
-Existing implementation: AUD-01 record model and PostgreSQL persistence are committed. AUD-02 and AUD-03 are missing. The shared `AuditPort` and `AuditRecordCommand` contract is defined on Seif's Phase 2 branch; the contract owner table assigns the audit port to Nada's module. Use that shape without modifying Seif's business modules. Migration V410 follows the team's V401–V409 Phase 2 sequence.
+Existing implementation: AUD-01 record model and PostgreSQL persistence are committed. AUD-02 and AUD-03 are missing. The shared `AuditPort` and `AuditRecordCommand` contract is defined on Seif's Phase 2 branch; the contract owner table assigns the audit port to Nada's module. Use that shape without modifying Seif's business modules. Migration V418 follows the team's V401–V417 Phase 2 sequence.
 
 ### AUD-01 — Define audit record and persistence — COMPLETED
-- Scope/deliverable: immutable `AuditRecord`, JPA entity/repository, unique operation ID, and V410 append-only schema with PostgreSQL update/delete trigger.
-- Acceptance/tests: four domain tests, three H2 persistence tests; full Maven verification (9 tests) passed. PostgreSQL 17 applied V410; app/Hibernate startup passed; UPDATE and DELETE were rejected. Reviewed model/schema mapping and immutability.
+- Scope/deliverable: immutable `AuditRecord`, JPA entity/repository, unique operation ID, and V418 append-only schema with PostgreSQL update/delete trigger.
+- Acceptance/tests: four domain tests, three H2 persistence tests; full Maven verification (9 tests) passed. PostgreSQL 17 applied V418; app/Hibernate startup passed; UPDATE and DELETE were rejected. Reviewed model/schema mapping and immutability.
 - Commit: `0325756 feat(audit): add immutable audit record persistence`.
 
 ### AUD-02 — Implement the idempotent AuditPort writer — COMPLETED
@@ -144,3 +144,4 @@ Existing implementation: no wallet code on `develop`/Nada branch. The proposed `
 - Likely files: wallet integration tests/config only. Complexity High; risk environment-specific isolation/locking.
 
 Wallet module DoD: WAL-01–05 complete; WalletPort and financial invariants verified; review/docs/commits complete; Wallet-only PR to develop; Nada approves merge; integration confirmed.
+

@@ -22,5 +22,24 @@ jobs:
       - name: Build, lint, and test with Maven Wrapper
         run: ./mvnw -B verify
 
+      - name: Report line coverage
+        if: always() && hashFiles('target/site/jacoco/jacoco.xml') != ''
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import xml.etree.ElementTree as ET
+
+          report = ET.parse("target/site/jacoco/jacoco.xml")
+          print("## PayLink line coverage")
+          print("| Scope | Covered lines | Coverage |")
+          print("| --- | ---: | ---: |")
+          packages = report.findall("package")
+          logic = [p for p in packages if {"domain", "application"} & set(p.get("name").split("/"))]
+          for label, group in [("Domain and application", logic), ("All packages", packages)]:
+              lines = [c for p in group for c in p.findall("counter[@type='LINE']")]
+              covered = sum(int(c.get("covered")) for c in lines)
+              total = covered + sum(int(c.get("missed")) for c in lines)
+              print(f"| {label} | {covered}/{total} | {covered / total:.1%} |")
+          PY
+
       - name: Build Docker image
         run: docker build --tag paylink:${{ github.sha }} .
