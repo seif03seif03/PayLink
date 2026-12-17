@@ -15,6 +15,8 @@ import org.springframework.data.jpa.repository.Query;
 public interface NotificationRepository extends JpaRepository<NotificationEntity, UUID> {
 	List<NotificationEntity> findAllByEventIdOrderByChannel(UUID eventId);
 
+	List<NotificationEntity> findAllByPaymentIdOrderByCreatedAtAscNotificationIdAsc(UUID paymentId);
+
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	Optional<NotificationEntity> findLockedByNotificationId(UUID notificationId);
 

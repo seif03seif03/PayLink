@@ -52,7 +52,7 @@
 
 ### T7 — API, search, and authorization
 
-- [ ] **T7.1** Add inquiry, payment, status, and support-search endpoints. **Owner:** Seif. **Depends on:** T3–T5. **Done when:** clients never submit authoritative amount/fee/total and search respects customer/agent/support scope. **Verify:** MVC/API authorization tests.
+- [ ] **T7.1** Add inquiry, payment, status, and support-search endpoints. **Owner:** Seif. **Depends on:** T3–T5. **Done when:** clients never submit authoritative amount/fee/total and search respects customer/agent/support scope. **Verify:** MVC/API authorization tests. **Progress:** Payment routes, scoped status access and JWT authentication are implemented. Support search requires the Audit port and fails closed without it; the response includes notification status; ledger entries and masked contact details remain pending. Coordinate JWT configuration and the Audit/Ledger adapters with the team before integration. The payment JWT decoder requires a configured `paylink.security.jwt-secret` of at least 32 UTF-8 bytes; without it tokens are rejected.
 - [ ] **T7.2** Add fee/limit administration endpoints and audit integration. **Owner:** Seif + Nada. **Depends on:** T2.3, authentication/roles. **Done when:** only authorized admins alter future configurations and each change is audited. **Verify:** authorization/audit tests.
 
 ### T8 — Integration and verification
@@ -87,7 +87,7 @@ Strict TDD became mandatory on 2026-12-13. Completed work before that date is no
 | T6.1 | `NotificationPersistenceIntegrationTests` | Maven cache access blocked initial RED | 3 persistence tests passed on H2 | Corrected Money fixtures and test port imports | Maven verify passed, V411 and V412 verified on H2 and PostgreSQL 17.12 |
 | T6.2 | `NotificationListenerIntegrationTests` and asynchronous commit test | Missing notificationExecutor bean | 6 focused notification tests passed | Added a blocked worker test proving commit returns before delivery | Maven verify passed with 7 notification tests and clean Checkstyle |
 | T6.3 | Concurrent creation and delivery, duplicate events, retry deadlines, exhaustion and migration | Missing deliverDue and tryDeliver methods | 10 notification tests passed | Corrected test timestamp precision and covered V411 backfill | Maven offline clean verify passed all 106 tests with zero Checkstyle violations. PostgreSQL 17.12 passed V411/V412 fresh installation and upgrade assertions plus all 9 notification integration tests with Hibernate DDL disabled. |
-| T7.1 | Not started | Not started | Not started | Not started | Not run |
+| T7.1 | API authorization and access-scope tests | Initial access tests failed to compile before the access service existed | Focused tests passed | Added JWT-protected inquiry, payment, status and audited support-search routes; full support details and production integrations remain | Full Maven verification recorded in prompt log |
 | T7.2 | Not started | Not started | Not started | Not started | Not run |
 | T8.1 | Not started | Not started | Not started | Not started | Not run |
 | T8.2 | Existing wrapper, Checkstyle and test suites | Cache locking failed in the sandbox | Host wrapper passed with cache access | Added JaCoCo and the coverage check | Local clean verification passed. Hosted CI has not been run. |
