@@ -6,6 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.paylink.PaylinkTestPorts;
+import com.paylink.audit.application.AuditRecordFinder;
+import com.paylink.audit.application.AuditRecordQuery;
+import com.paylink.audit.application.AuditRecordWriter;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import com.paylink.catalog.api.BillerView;
 import com.paylink.catalog.api.InputFieldView;
 import com.paylink.catalog.domain.BillerRepository;
@@ -47,6 +53,20 @@ class CatalogPersistenceTests {
 	@Autowired
 	private CatalogAuditRepository auditRepository;
 
+	@Autowired
+	private AuditRecordFinder auditFinder;
+
+	@MockitoSpyBean
+	private AuditRecordWriter auditWriter;
+
+	@Test
+	void auditFailureRollsBackCatalogChanges() {
+		String code = "ROLLBACK" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+		doThrow(new IllegalStateException("audit unavailable")).when(auditWriter).record(any());
+		assertThrows(IllegalStateException.class, () -> managementService.createBiller("admin", code, "Test"));
+		assertFalse(billerRepository.existsByCode(code.toUpperCase(java.util.Locale.ROOT)));
+	}
+
 	@Test
 	void persistsAdminChangesAndExposesOnlyActiveServicesInStableFieldOrder() {
 		String code = "TEST" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
@@ -82,6 +102,9 @@ class CatalogPersistenceTests {
 		assertTrue(catalogService.validateInputs(serviceId, Map.of("meter", "123456")).valid());
 		assertFalse(catalogService.validateInputs(serviceId, Map.of()).valid());
 		assertTrue(auditRepository.count() >= 3);
+		assertTrue(auditFinder.find(new AuditRecordQuery(null, null, null, null)).stream()
+				.anyMatch(record -> record.action().equals("BILLER_CREATED")
+						&& record.reason().contains(billerId.toString()) && record.reason().contains("admin")));
 		var definition = paymentCatalog.findActiveService(view.code(), "POWER");
 		assertEquals(serviceId, definition.serviceId());
 		assertEquals(new BigDecimal("5.00"), definition.minimumAmount().amount());

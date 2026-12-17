@@ -14,6 +14,8 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.paylink.contracts.audit.AuditPort;
+import com.paylink.contracts.audit.AuditRecordCommand;
 import com.paylink.contracts.biller.PaymentSubmission;
 import com.paylink.contracts.biller.ProviderOutcomeType;
 import com.paylink.contracts.common.Money;
@@ -30,10 +32,12 @@ import com.paylink.payment.domain.PaymentStateMachine;
 public class PaymentExecutionStore implements PaymentSubmissionQueue, PaymentReadRepository {
 	private final JdbcTemplate db;
 	private final Clock clock;
+	private final AuditPort audit;
 
-	public PaymentExecutionStore(JdbcTemplate db, Clock clock) {
+	public PaymentExecutionStore(JdbcTemplate db, Clock clock, AuditPort audit) {
 		this.db = db;
 		this.clock = clock;
+		this.audit = audit;
 	}
 
 	public record Job(PaymentFundingCommand funds, String reference, UUID serviceId, String biller,
@@ -102,14 +106,19 @@ public class PaymentExecutionStore implements PaymentSubmissionQueue, PaymentRea
 				job.funds().billAmount());
 	}
 
+	@Transactional(propagation = Propagation.MANDATORY)
 	public void transition(UUID id, PaymentStatus from, PaymentStatus to, String reason) {
 		PaymentStateMachine.requireAllowed(from, to);
 		if (db.update("update payment_execution set status=? where payment_id=? and status=?",
 				to.name(), id, from.name()) != 1) {
 			throw new IllegalStateException("Stale payment transition");
 		}
+		Instant changedAt = clock.instant();
 		db.update("insert into payment_execution_history(payment_id,status,reason,changed_at) values (?,?,?,?)",
-				id, to.name(), reason, Timestamp.from(clock.instant()));
+				id, to.name(), reason, Timestamp.from(changedAt));
+		audit.record(new AuditRecordCommand(null, id, "PAYMENT_STATUS_CHANGED",
+				"Payment status changed from " + from + " to " + to,
+				changedAt, "payment-transition:" + id + ":" + to));
 	}
 
 	public void schedule(UUID id, Instant due) {
