@@ -44,6 +44,7 @@ class PaymentBillerEndToEndTests {
 	@Autowired private PaymentExecutionService execution;
 	@Autowired private QuotePort quotes;
 	@Autowired private PaymentQueryService queries;
+	@Autowired private com.paylink.audit.application.AuditRecordFinder auditFinder;
 	@Autowired private com.paylink.biller.integration.resolution.PaymentResolutionRouter router;
 	@MockitoBean private BillerCatalogPort catalog;
 	@MockitoBean private PaymentLimitRulePort limits;
@@ -81,5 +82,7 @@ class PaymentBillerEndToEndTests {
 				com.paylink.biller.integration.resolution.ResolutionSource.CALLBACK, "paid"));
 		verify(wallet).capture(any());
 		assertEquals(PaymentStatus.COMPLETED, queries.findByReference(result.paymentReference()).orElseThrow().status());
+		var audit = auditFinder.find(new com.paylink.audit.application.AuditRecordQuery(null, null, null, result.paymentId()));
+		assertEquals(4, audit.stream().filter(entry -> entry.action().equals("PAYMENT_STATUS_CHANGED")).count());
 	}
 }

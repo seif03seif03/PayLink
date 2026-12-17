@@ -49,6 +49,10 @@ Fresh PostgreSQL databases apply all 17 scripts. A database with this branch's V
 - The catalog maps Ahmed's JPA entities to `BillerServiceDefinition`; it never exposes those entities across a module boundary.
 - Catalog owns complete dynamic-input validation. `InputFieldDefinition` is descriptive only; Payment Processing calls `BillerCatalogPort.validateInputs` rather than reimplementing field-length or numeric-range rules.
 
+## Audit integration
+
+Catalog administration writes both its existing catalog history and the shared Audit record in the same transaction. Fee, limit, and promotion administration records the administrator and configuration version in the same transaction as the change. The existing wallet adapter records each ledger and financial entry through Audit, and the account-based payment execution store records state transitions. Reconciliation records the authenticated request before processing because payment resolutions may commit in separate transactions. Automated state and settlement events use a system actor; non-UUID catalog or reconciliation subjects are retained in the reason until Accounts defines their mapping. Nada's future Account, Wallet, Ledger, and Audit integration still needs end-to-end validation with her implementations.
+
 ## Required alignment
 
 1. Nada implements idempotent wallet operations and respects the supplied velocity-block expiry.

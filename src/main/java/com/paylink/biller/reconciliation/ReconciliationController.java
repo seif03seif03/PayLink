@@ -1,8 +1,12 @@
 package com.paylink.biller.reconciliation;
 
 import java.time.LocalDate;
+import java.time.Clock;
 import java.util.UUID;
 
+import com.paylink.contracts.audit.AuditPort;
+import com.paylink.contracts.audit.AuditRecordCommand;
+import org.springframework.security.core.Authentication;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -17,9 +21,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class ReconciliationController {
 
 	private final ReconciliationService reconciliationService;
+	private final AuditPort audit;
+	private final Clock clock;
 
-	public ReconciliationController(ReconciliationService reconciliationService) {
+	public ReconciliationController(ReconciliationService reconciliationService, AuditPort audit, Clock clock) {
 		this.reconciliationService = reconciliationService;
+		this.audit = audit;
+		this.clock = clock;
 	}
 
 	@PostMapping(
@@ -29,7 +37,19 @@ public class ReconciliationController {
 			@PathVariable String billerCode,
 			@PathVariable LocalDate businessDate,
 			@RequestHeader("X-Settlement-File-Name") String fileName,
-			@RequestBody String fileContent) {
+			@RequestBody String fileContent,
+			Authentication authentication) {
+		String subject = authentication.getName();
+		UUID actor;
+		try {
+			actor = UUID.fromString(subject);
+		} catch (IllegalArgumentException nonUuidSubject) {
+			actor = null;
+		}
+		// Record the request before processing; the service may resolve payments in separate transactions.
+		audit.record(new AuditRecordCommand(actor, null, "RECONCILIATION_REQUESTED",
+				"Reconciliation requested by " + subject + " for " + billerCode + " on " + businessDate,
+				clock.instant(), "reconciliation-request:" + UUID.randomUUID()));
 		return reconciliationService.reconcile(
 				billerCode,
 				businessDate,

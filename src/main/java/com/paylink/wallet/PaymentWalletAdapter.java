@@ -11,6 +11,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
+import com.paylink.contracts.audit.AuditPort;
+import com.paylink.contracts.audit.AuditRecordCommand;
 import com.paylink.contracts.common.Money;
 import com.paylink.contracts.wallet.AgentCashTransferPort;
 import com.paylink.contracts.wallet.CaptureFundsCommand;
@@ -30,11 +32,13 @@ public class PaymentWalletAdapter implements WalletPort, AgentCashTransferPort {
 
 	private final JdbcTemplate jdbc;
 	private final Clock clock;
+	private final AuditPort audit;
 	private final boolean h2;
 
-	public PaymentWalletAdapter(JdbcTemplate jdbc, Clock clock) {
+	public PaymentWalletAdapter(JdbcTemplate jdbc, Clock clock, AuditPort audit) {
 		this.jdbc = jdbc;
 		this.clock = clock;
+		this.audit = Objects.requireNonNull(audit);
 		this.h2 = Boolean.TRUE.equals(jdbc.execute((ConnectionCallback<Boolean>) connection ->
 				"H2".equalsIgnoreCase(connection.getMetaData().getDatabaseProductName())));
 	}
@@ -75,9 +79,9 @@ public class PaymentWalletAdapter implements WalletPort, AgentCashTransferPort {
 			return heldResult(command.operationId());
 		}
 		writeLedger(accountId, payment.paymentReference(), "AVAILABLE", command.amount().amount().negate(),
-				command.operationId());
+				command.operationId(), command.accountId(), command.paymentId());
 		writeLedger(accountId, payment.paymentReference(), "HELD", command.amount().amount(),
-				command.operationId());
+				command.operationId(), command.accountId(), command.paymentId());
 		return heldResult(command.operationId());
 	}
 
@@ -121,7 +125,7 @@ public class PaymentWalletAdapter implements WalletPort, AgentCashTransferPort {
 			return;
 		}
 		writeLedger(ownerId, payment.paymentReference(), "HELD", payment.totalAmount().negate(),
-				command.operationId());
+				command.operationId(), null, command.paymentId());
 		writeFinancialEntry(command, "BILLER_SETTLEMENT", null, command.billAmount().amount());
 		BigDecimal retainedFee = command.feeAmount().amount().subtract(commission.amount());
 		writeFinancialEntry(command, "PAYLINK_FEE_INCOME", null, retainedFee);
@@ -129,7 +133,7 @@ public class PaymentWalletAdapter implements WalletPort, AgentCashTransferPort {
 			String agentId = command.agentAccountId().toString();
 			writeFinancialEntry(command, "AGENT_COMMISSION", command.agentAccountId(), commission.amount());
 			writeLedger(agentId, payment.paymentReference(), "AVAILABLE", commission.amount(),
-					command.operationId());
+					command.operationId(), null, command.paymentId());
 		}
 	}
 
@@ -154,9 +158,9 @@ public class PaymentWalletAdapter implements WalletPort, AgentCashTransferPort {
 			return;
 		}
 		writeLedger(payment.ownerId(), payment.paymentReference(), "HELD", payment.totalAmount().negate(),
-				command.operationId());
+				command.operationId(), null, command.paymentId());
 		writeLedger(payment.ownerId(), payment.paymentReference(), "AVAILABLE", payment.totalAmount(),
-				command.operationId());
+				command.operationId(), null, command.paymentId());
 	}
 
 	@Override
@@ -189,8 +193,8 @@ public class PaymentWalletAdapter implements WalletPort, AgentCashTransferPort {
 		if (!beginOperation(operationId, null, "AGENT_CASH_TRANSFER", fingerprint)) {
 			return;
 		}
-		writeLedger(agentId, null, "AVAILABLE", amount.amount().negate(), operationId);
-		writeLedger(customerId, null, "AVAILABLE", amount.amount(), operationId);
+		writeLedger(agentId, null, "AVAILABLE", amount.amount().negate(), operationId, agentAccountId, null);
+		writeLedger(customerId, null, "AVAILABLE", amount.amount(), operationId, agentAccountId, null);
 	}
 
 	private boolean beginOperation(String operationId, UUID paymentId, String type, String requestFingerprint) {
@@ -237,23 +241,33 @@ public class PaymentWalletAdapter implements WalletPort, AgentCashTransferPort {
 	}
 
 	private void writeLedger(String ownerId, String paymentReference, String bucket, BigDecimal amount,
-			String operationId) {
+			String operationId, UUID actorId, UUID paymentId) {
+		UUID entryId = UUID.randomUUID();
+		var now = clock.instant();
 		jdbc.update("""
 				INSERT INTO payment_ledger_entry
 				(entry_id, owner_id, payment_reference, bucket, amount, created_at, operation_id)
 				VALUES (?, ?, ?, ?, ?, ?, ?)
-				""", UUID.randomUUID(), ownerId, paymentReference, bucket, amount,
-				Timestamp.from(clock.instant()), operationId);
+				""", entryId, ownerId, paymentReference, bucket, amount,
+				Timestamp.from(now), operationId);
+		audit.record(new AuditRecordCommand(actorId, paymentId, "WALLET_LEDGER_ENTRY",
+				"Ledger " + entryId + "; wallet " + ownerId + "; bucket " + bucket + "; amount " + amount,
+				now, "wallet-ledger:" + entryId));
 	}
 
 	private void writeFinancialEntry(CaptureFundsCommand command, String entryType, UUID accountId,
 			BigDecimal amount) {
+		UUID entryId = UUID.randomUUID();
+		var now = clock.instant();
 		jdbc.update("""
 				INSERT INTO payment_financial_entry
 				(entry_id, payment_id, operation_id, entry_type, account_id, amount, created_at)
 				VALUES (?, ?, ?, ?, ?, ?, ?)
-				""", UUID.randomUUID(), command.paymentId(), command.operationId(), entryType, accountId,
-				amount, Timestamp.from(clock.instant()));
+				""", entryId, command.paymentId(), command.operationId(), entryType, accountId,
+				amount, Timestamp.from(now));
+		audit.record(new AuditRecordCommand(null, command.paymentId(), "PAYMENT_FINANCIAL_ENTRY",
+				"Entry " + entryId + "; type " + entryType + "; account " + accountId + "; amount " + amount,
+				now, "payment-financial:" + entryId));
 	}
 
 	private BigDecimal balance(String ownerId, String bucket) {

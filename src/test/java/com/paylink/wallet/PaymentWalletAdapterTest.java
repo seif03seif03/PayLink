@@ -69,7 +69,7 @@ class PaymentWalletAdapterTest {
 					UNIQUE (operation_id, entry_type)
 				)
 				""");
-		wallet = new PaymentWalletAdapter(jdbc, ClockHolder.CLOCK);
+		wallet = new PaymentWalletAdapter(jdbc, ClockHolder.CLOCK, org.mockito.Mockito.mock(com.paylink.contracts.audit.AuditPort.class));
 		customerId = UUID.randomUUID();
 		paymentId = UUID.randomUUID();
 		jdbc.update("INSERT INTO payment_wallet VALUES (?)", customerId.toString());
