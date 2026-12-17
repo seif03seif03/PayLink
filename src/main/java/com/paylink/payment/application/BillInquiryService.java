@@ -95,7 +95,8 @@ public class BillInquiryService {
 		QuoteSnapshot snapshot = new QuoteSnapshot(UUID.randomUUID(), command.accountId(), command.agentAccountId(),
 				service.serviceId(), command.billerCode(), command.serviceCode(),
 				fingerprint(command.customerInputs()), billAmount, feeQuote.fee(), feeQuote.total(),
-				feeQuote.appliedRuleReference(), createdAt, createdAt.plus(quoteTtl));
+				feeQuote.appliedRuleReference(), createdAt, createdAt.plus(quoteTtl),
+				inquiryResult.providerInquiryReference());
 		quotePort.save(snapshot);
 		return snapshot;
 	}

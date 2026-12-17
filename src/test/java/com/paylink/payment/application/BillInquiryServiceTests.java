@@ -68,6 +68,7 @@ class BillInquiryServiceTests {
 		assertEquals("2.50", quote.feeAmount().amount().toPlainString());
 		assertEquals("352.50", quote.totalAmount().amount().toPlainString());
 		assertEquals("rule-123", quote.feeRuleReference());
+		assertEquals("inquiry-123", quote.providerInquiryReference());
 		assertEquals(NOW, quote.createdAt());
 		assertEquals(NOW.plus(Duration.ofMinutes(5)), quote.expiresAt());
 		assertEquals(BillInquiryService.fingerprint(inputs), quote.customerInputFingerprint());

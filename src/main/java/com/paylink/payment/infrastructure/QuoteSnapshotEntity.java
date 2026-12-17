@@ -50,6 +50,9 @@ public class QuoteSnapshotEntity {
 	@Column(name = "fee_rule_reference", nullable = false, length = 255, updatable = false)
 	private String feeRuleReference;
 
+	@Column(name = "provider_inquiry_reference", length = 255, updatable = false)
+	private String providerInquiryReference;
+
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
@@ -77,6 +80,7 @@ public class QuoteSnapshotEntity {
 		feeAmount = snapshot.feeAmount().amount();
 		totalAmount = snapshot.totalAmount().amount();
 		feeRuleReference = snapshot.feeRuleReference();
+		providerInquiryReference = snapshot.providerInquiryReference();
 		createdAt = snapshot.createdAt();
 		expiresAt = snapshot.expiresAt();
 	}
@@ -88,7 +92,7 @@ public class QuoteSnapshotEntity {
 	QuoteSnapshot toSnapshot() {
 		return new QuoteSnapshot(quoteId, accountId, agentAccountId, serviceId, billerCode,
 				serviceCode, customerInputFingerprint, Money.of(billAmount), Money.of(feeAmount),
-				Money.of(totalAmount), feeRuleReference, createdAt, expiresAt);
+				Money.of(totalAmount), feeRuleReference, createdAt, expiresAt, providerInquiryReference);
 	}
 
 	boolean isConsumed() {

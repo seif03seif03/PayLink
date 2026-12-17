@@ -152,7 +152,7 @@ class QuotePersistenceIntegrationTests {
 	private QuoteSnapshot quote() {
 		return new QuoteSnapshot(UUID.randomUUID(), ACCOUNT_ID, AGENT_ID, UUID.randomUUID(), BILLER_CODE,
 				SERVICE_CODE, FINGERPRINT, money("350.00"), money("2.50"), money("352.50"),
-				"fee-rule-123", CREATED_AT, EXPIRES_AT);
+				"fee-rule-123", CREATED_AT, EXPIRES_AT, "provider-reference-123");
 	}
 
 	private Money money(String amount) {

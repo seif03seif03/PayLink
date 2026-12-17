@@ -15,7 +15,7 @@ The contracts in `com.paylink.contracts` contain no Spring, JPA, repository, or 
 
 ## Database migrations
 
-The default Flyway location contains V401–V416. The catalog scripts V401–V404 come from `origin/feature/ahmed-phase2` at `d098d73`. V405–V415 keep their original names and SQL. The incoming payment processing script now runs as [V416](../src/main/resources/db/migration/V416__payment_processing.sql).
+The default Flyway location contains V401–V417. V417 retains the provider inquiry reference on quote snapshots. The catalog scripts V401–V404 come from `origin/feature/ahmed-phase2` at `d098d73`. V405–V415 keep their original names and SQL. The incoming payment processing script now runs as [V416](../src/main/resources/db/migration/V416__payment_processing.sql).
 
 | Payment data | Account-based flow | Owner-based flow |
 | --- | --- | --- |
@@ -24,7 +24,7 @@ The default Flyway location contains V401–V416. The catalog scripts V401–V40
 
 The local integration branch `codex/ahmed-migration-compat` at `3aab105` pairs V416 with the corresponding `PaymentProcessingService` queries. Use that revision when integrating Ahmed's changes. Bringing back `V407__payment_processing.sql` would reintroduce the version collision and two incompatible table definitions. The two flows keep independent idempotency records, so route a payment through a single implementation.
 
-Fresh PostgreSQL databases apply all 16 scripts. A database with this branch's V401–V415 history applies only V416. A database that already recorded Ahmed's former V407 has a different schema and needs a separate data migration before it can use this history. Do not rewrite Flyway history to suppress that mismatch.
+Fresh PostgreSQL databases apply all 17 scripts. A database with this branch's V401–V415 history applies V416 and V417. A database that already recorded Ahmed's former V407 has a different schema and needs a separate data migration before it can use this history. Do not rewrite Flyway history to suppress that mismatch.
 
 ## Financial and event semantics
 

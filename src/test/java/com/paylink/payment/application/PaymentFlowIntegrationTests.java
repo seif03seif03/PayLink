@@ -50,7 +50,7 @@ class PaymentFlowIntegrationTests {
 	@Autowired PaymentQueryService queries;
 	@Autowired QuotePort quotes;
 	@Autowired JdbcTemplate db;
-	@MockitoBean WalletPort wallet;
+	@MockitoBean(extraInterfaces = com.paylink.contracts.wallet.AgentCashTransferPort.class) WalletPort wallet;
 	@MockitoBean PaymentLimitRulePort rules;
 	@MockitoBean BillerCatalogPort catalog;
 	@MockitoBean BillerGatewayPort gateway;
@@ -68,7 +68,7 @@ class PaymentFlowIntegrationTests {
 		var now = Instant.now();
 		quotes.save(new QuoteSnapshot(command.quoteId(), customer, agent, service, command.billerCode(),
 				command.serviceCode(), command.customerInputFingerprint(), Money.of(BigDecimal.TEN),
-				Money.of(BigDecimal.ONE), total, "rule", now, now.plusSeconds(300)));
+				Money.of(BigDecimal.ONE), total, "rule", now, now.plusSeconds(300), "provider-reference"));
 		when(rules.findRequired(any(), any())).thenReturn(new PaymentLimitRule(total, Money.of(BigDecimal.ONE), total));
 		when(catalog.findActiveService(command.billerCode(), command.serviceCode())).thenReturn(definition(true));
 		when(wallet.hold(any())).thenReturn(new HoldResult(UUID.randomUUID(), true, null));

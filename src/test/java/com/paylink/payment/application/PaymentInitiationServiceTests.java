@@ -108,6 +108,25 @@ class PaymentInitiationServiceTests {
 		verify(fixture.idempotency).resolve(eq(ACCOUNT_ID), eq("key-1"), any(), any());
 	}
 
+	@Test
+	void quoteWithoutProviderReferenceCannotReserveOrHoldFunds() {
+		Fixture fixture = new Fixture();
+		var q = fixture.quote;
+		var oldQuote = new QuoteSnapshot(q.quoteId(), q.accountId(), q.agentAccountId(), q.serviceId(),
+				q.billerCode(), q.serviceCode(), q.customerInputFingerprint(), q.billAmount(), q.feeAmount(),
+				q.totalAmount(), q.feeRuleReference(), q.createdAt(), q.expiresAt());
+		when(fixture.idempotency.resolve(eq(ACCOUNT_ID), eq("key-1"), any(), any()))
+				.thenAnswer(invocation -> PaymentIdempotencyResolution.result(
+						invocation.<java.util.function.Supplier<PaymentInitiationResult>>getArgument(3).get()));
+		when(fixture.quotes.consume(any())).thenReturn(oldQuote);
+		when(fixture.fraud.checkNewAttempt(any())).thenReturn(FraudDecision.allow());
+		var result = fixture.service.initiate(command("key-1"));
+		assertEquals(PaymentStatus.REJECTED, result.status());
+		assertEquals("QUOTE_REQUIRES_NEW_INQUIRY", result.rejectionReason());
+		verify(fixture.limits, never()).checkAndReserve(any());
+		verify(fixture.funding, never()).hold(any());
+	}
+
 	private PaymentInitiationCommand command(String key) {
 		return new PaymentInitiationCommand(ACCOUNT_ID, AGENT_ID, QUOTE_ID, "ELECTROCO",
 				"ELECTRICITY", java.util.Map.of("meter", "123"), key);
@@ -127,7 +146,7 @@ class PaymentInitiationServiceTests {
 		private final QuoteSnapshot quote = new QuoteSnapshot(QUOTE_ID, ACCOUNT_ID, AGENT_ID,
 				UUID.randomUUID(), "ELECTROCO", "ELECTRICITY", "fingerprint", money("100.00"),
 				money("2.00"), money("102.00"), "fee-rule", NOW.minusSeconds(30),
-				NOW.plusSeconds(300));
+				NOW.plusSeconds(300), "provider-reference");
 		private final PaymentSubmissionQueue queue = mock(PaymentSubmissionQueue.class);
 		private final PaymentInitiationService service = new PaymentInitiationService(quotes, fraud,
 				limits, funding, idempotency, queue, Clock.fixed(NOW, ZoneOffset.UTC), catalog);

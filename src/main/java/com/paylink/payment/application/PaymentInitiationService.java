@@ -79,6 +79,9 @@ public class PaymentInitiationService {
 		if (!fraud.approved()) {
 			return rejected(paymentId, fraud.reason());
 		}
+		if (quote.providerInquiryReference() == null || quote.providerInquiryReference().isBlank()) {
+			return rejected(paymentId, "QUOTE_REQUIRES_NEW_INQUIRY");
+		}
 		var service = catalog.findActiveService(quote.billerCode(), quote.serviceCode());
 		if (service == null || !service.active() || !quote.serviceId().equals(service.serviceId())
 				|| !quote.billerCode().equals(service.billerCode()) || !quote.serviceCode().equals(service.serviceCode())) {

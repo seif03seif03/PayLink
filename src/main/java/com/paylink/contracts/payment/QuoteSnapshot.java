@@ -10,7 +10,7 @@ import com.paylink.contracts.common.Money;
 public record QuoteSnapshot(UUID quoteId, UUID accountId, UUID agentAccountId, UUID serviceId,
 		String billerCode, String serviceCode, String customerInputFingerprint, Money billAmount,
 		Money feeAmount, Money totalAmount, String feeRuleReference, Instant createdAt,
-		Instant expiresAt) {
+		Instant expiresAt, String providerInquiryReference) {
 	public QuoteSnapshot {
 		Objects.requireNonNull(quoteId, "quoteId must not be null");
 		Objects.requireNonNull(accountId, "accountId must not be null");
@@ -33,6 +33,14 @@ public record QuoteSnapshot(UUID quoteId, UUID accountId, UUID agentAccountId, U
 		if (!expiresAt.isAfter(createdAt)) {
 			throw new IllegalArgumentException("expiresAt must be after createdAt");
 		}
+	}
+
+	/** Compatibility constructor for snapshots created before provider references were retained. */
+	public QuoteSnapshot(UUID quoteId, UUID accountId, UUID agentAccountId, UUID serviceId,
+			String billerCode, String serviceCode, String customerInputFingerprint, Money billAmount,
+			Money feeAmount, Money totalAmount, String feeRuleReference, Instant createdAt, Instant expiresAt) {
+		this(quoteId, accountId, agentAccountId, serviceId, billerCode, serviceCode, customerInputFingerprint,
+				billAmount, feeAmount, totalAmount, feeRuleReference, createdAt, expiresAt, null);
 	}
 
 	private static void requireText(String value, String name) {
