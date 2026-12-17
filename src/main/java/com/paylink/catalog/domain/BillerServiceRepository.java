@@ -15,5 +15,8 @@ public interface BillerServiceRepository extends JpaRepository<BillerService, UU
 	@EntityGraph(attributePaths = {"biller", "inputFields"})
 	Optional<BillerService> findByIdAndBillerId(UUID id, UUID billerId);
 
+	@EntityGraph(attributePaths = {"biller", "inputFields"})
+	Optional<BillerService> findByBillerCodeAndServiceCode(String billerCode, String serviceCode);
+
 	boolean existsByBillerIdAndServiceCode(UUID billerId, String serviceCode);
 }

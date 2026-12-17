@@ -21,7 +21,7 @@ import com.paylink.biller.integration.ProviderOutcomeType;
 import com.paylink.biller.integration.resolution.PaymentResolution;
 import com.paylink.biller.integration.resolution.ResolutionSource;
 import com.paylink.biller.integration.BillerGatewayFactory;
-import com.paylink.contracts.catalog.BillerCatalogPort;
+import com.paylink.catalog.api.BillerCatalogPort;
 import com.paylink.contracts.wallet.CaptureFundsCommand;
 import com.paylink.contracts.wallet.AgentCashTransferPort;
 import com.paylink.contracts.wallet.WalletPort;

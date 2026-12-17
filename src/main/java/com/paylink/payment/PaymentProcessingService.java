@@ -7,7 +7,7 @@ import com.paylink.biller.integration.PaymentSubmission;
 import com.paylink.biller.integration.resolution.PaymentEvidence;
 import com.paylink.catalog.api.BillerServiceView;
 import com.paylink.catalog.api.BillerView;
-import com.paylink.contracts.catalog.BillerCatalogPort;
+import com.paylink.catalog.api.BillerCatalogPort;
 import com.paylink.contracts.common.Money;
 import com.paylink.contracts.wallet.CaptureFundsCommand;
 import com.paylink.contracts.wallet.AgentCashTransferPort;

@@ -1,14 +1,11 @@
 package com.paylink.contracts.payment;
 
-import com.paylink.biller.integration.ProviderOutcomeType;
-import com.paylink.biller.integration.resolution.ResolutionSource;
-import java.math.BigDecimal;
+import java.time.Instant;
 
-public record PaymentResolution(
-		String resolutionId,
-		String paymentReference,
-		ProviderOutcomeType outcome,
-		BigDecimal billAmount,
-		ResolutionSource source,
-		String providerMessage) {
+import com.paylink.contracts.biller.ProviderOutcomeType;
+
+/** Authoritative outcome supplied by Biller Integration or Reconciliation. */
+public record PaymentResolution(String paymentReference, String sourceEventId,
+		ResolutionSource source, ProviderOutcomeType outcome, String providerReference,
+		String reason, Instant receivedAt) {
 }
