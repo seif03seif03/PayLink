@@ -22,13 +22,14 @@ class PaymentMigrationTests {
 		var scripts = Arrays.stream(flyway.info().pending())
 				.collect(Collectors.toMap(migration -> migration.getVersion().toString(),
 						migration -> migration.getScript()));
-		for (int version = 401; version <= 417; version++) {
+		for (int version = 401; version <= 418; version++) {
 			assertTrue(scripts.containsKey(Integer.toString(version)), "Missing V" + version);
 		}
 		assertEquals("V407__payment_attempts.sql", scripts.get("407"));
 		assertEquals("V410__payment_idempotency.sql", scripts.get("410"));
 		assertEquals("V416__payment_processing.sql", scripts.get("416"));
 		assertEquals("V417__quote_provider_reference.sql", scripts.get("417"));
+		assertEquals("V418__audit_record.sql", scripts.get("418"));
 	}
 
 	@Test

@@ -1,6 +1,6 @@
 package com.paylink.contracts.audit;
 
-/** Audit boundary consumed by other PayLink modules. */
+/** Owned and implemented by Audit. operationId makes repeated writes safe. */
 public interface AuditPort {
 	void record(AuditRecordCommand command);
 }

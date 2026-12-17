@@ -1,3 +1,7 @@
+CREATE TABLE audit_operation_lock (
+	operation_id VARCHAR(200) PRIMARY KEY
+);
+
 CREATE TABLE audit_record (
 	id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 	actor_account_id UUID,

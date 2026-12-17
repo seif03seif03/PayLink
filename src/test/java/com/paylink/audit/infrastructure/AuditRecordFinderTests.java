@@ -14,10 +14,12 @@ import com.paylink.audit.domain.AuditRecord;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 
 @DataJpaTest(properties = {"spring.flyway.enabled=false",
-		"spring.jpa.hibernate.ddl-auto=create-drop"})
+		"spring.jpa.hibernate.ddl-auto=${audit.test.ddl:create-drop}"})
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({AuditRecordFinder.class, JpaAuditRecordStore.class})
 class AuditRecordFinderTests {
 

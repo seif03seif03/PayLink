@@ -23,6 +23,7 @@ public class AuditRecordWriter implements AuditPort {
 	public void record(AuditRecordCommand command) {
 		Objects.requireNonNull(command, "command must not be null");
 		AuditRecord record = toDomain(command);
+		store.lockOperation(record.operationId());
 		Optional<AuditRecord> existing = store.findByOperationId(record.operationId());
 		if (existing.isPresent()) {
 			if (existing.get().equals(record)) {
@@ -35,7 +36,9 @@ public class AuditRecordWriter implements AuditPort {
 
 	private AuditRecord toDomain(AuditRecordCommand command) {
 		return new AuditRecord(command.actorAccountId(), command.paymentId(), null,
-				command.action(), command.reason(), command.occurredAt(), command.operationId(),
+				command.action(), command.reason(),
+				command.occurredAt() == null ? null : command.occurredAt().truncatedTo(java.time.temporal.ChronoUnit.MICROS),
+				command.operationId(),
 				null, null);
 	}
 }
