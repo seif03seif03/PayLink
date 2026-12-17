@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import javax.crypto.spec.SecretKeySpec;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -42,8 +43,9 @@ public class SecurityConfiguration {
 	}
 
 	@Bean
-	JwtDecoder jwtDecoder(@Value("${paylink.security.jwt-secret:}") String secret) {
-		if (secret.isBlank()) {
+	@ConditionalOnMissingBean(JwtDecoder.class)
+	JwtDecoder applicationJwtDecoder(@Value("${paylink.security.jwt-secret:}") String secret) {
+		if (secret.getBytes(StandardCharsets.UTF_8).length < 32) {
 			return token -> {
 				throw new JwtException("JWT verification secret is not configured");
 			};
