@@ -50,6 +50,21 @@ class MockBillerTests(unittest.TestCase):
         self.assertEqual('REFUSED', root.findtext('Status'))
         self.assertIn('refus', root.findtext('Message').lower())
 
+    def test_aquaco_status_query_preserves_recorded_biller_reference(self):
+        server.PROVIDER = 'aquaco'
+        self.addCleanup(setattr, server, 'PROVIDER', 'electroco')
+        headers = {'Authorization': 'Bearer ' + server.TOKEN, 'Content-Type': 'text/xml'}
+        payment = (b'<Payment><PaymentReference>aqua-status</PaymentReference>'
+                   b'<BillerReference>actual-reference</BillerReference><Amount>350</Amount>'
+                   b'<Inputs/></Payment>')
+        query = b'<StatusQuery><PaymentReference>aqua-status</PaymentReference></StatusQuery>'
+        for body in (payment, query):
+            request = urllib.request.Request(self.url + '/soap', data=body, headers=headers)
+            with urllib.request.urlopen(request) as response:
+                root = ET.fromstring(response.read())
+        self.assertEqual('SUCCESS', root.findtext('Status'))
+        self.assertEqual('actual-reference', root.findtext('BillerReference'))
+
 
 if __name__ == '__main__':
     unittest.main()
