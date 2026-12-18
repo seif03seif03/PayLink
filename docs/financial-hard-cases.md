@@ -50,9 +50,11 @@ funding authorization, idempotency and reconciliation remain required.
 
 PostgreSQL integration tests exercise schema validation, concurrent captures, duplicate requests,
 concurrent spending, unknown provider outcomes and notification failure. The complete-payment test
-also verifies that disabling a service after inquiry rolls back quote consumption and the associated
-fraud attempt without moving wallet funds. The failure is currently surfaced as a catalog-not-found
-exception; whether that failed initiation should count toward fraud velocity requires a product decision.
+also verifies that disabling a service after inquiry produces an idempotent SERVICE_UNAVAILABLE rejection,
+records one fraud attempt, consumes the quote and does not move wallet funds. Exact replays return the
+same rejection without recording another attempt.
 An interrupted submission claim is tested to enter UNKNOWN without resubmitting or releasing funds.
-Provider-side duplicate-prevention guarantees and the operational resolution of indefinitely UNKNOWN
+An additional PostgreSQL recovery test verifies the real hold remains after an interrupted claim and
+late reconciliation evidence captures it once, including on duplicate evidence. Provider-side
+duplicate-prevention guarantees and the operational resolution of indefinitely UNKNOWN
 payments must still be verified with each provider and the reconciliation process.

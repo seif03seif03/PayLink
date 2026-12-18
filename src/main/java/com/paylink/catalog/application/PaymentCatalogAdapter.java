@@ -19,7 +19,7 @@ public class PaymentCatalogAdapter implements BillerCatalogPort {
 		this.serviceRepository = serviceRepository;
 	}
 
-	@Transactional(readOnly = true)
+	@Transactional(readOnly = true, noRollbackFor = com.paylink.contracts.catalog.ServiceUnavailableException.class)
 	@Override
 	public com.paylink.contracts.catalog.BillerServiceDefinition findActiveService(String billerCode,
 			String serviceCode) {
