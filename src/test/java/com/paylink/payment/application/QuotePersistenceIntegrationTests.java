@@ -34,6 +34,26 @@ class QuotePersistenceIntegrationTests {
 	@Autowired
 	private QuotePort quotePort;
 
+	@Autowired
+	private PaymentSupportDetailsRepository supportDetails;
+
+	@Test
+	void supportDetailsUseTheConsumedServerQuote() {
+		var quote = quote();
+		quotePort.save(quote);
+		var command = consumption(quote, ACCOUNT_ID, BILLER_CODE, SERVICE_CODE, AGENT_ID,
+				FINGERPRINT, CREATED_AT.plusSeconds(1));
+		assertTrue(supportDetails.findByPaymentId(command.paymentId()).isEmpty());
+		quotePort.consume(command);
+		var details = supportDetails.findByPaymentId(command.paymentId()).orElseThrow();
+		assertEquals(quote.billerCode(), details.billerCode());
+		assertEquals(quote.serviceCode(), details.serviceCode());
+		assertEquals(quote.billAmount(), details.billAmount());
+		assertEquals(quote.feeAmount(), details.feeAmount());
+		assertEquals(quote.totalAmount(), details.totalAmount());
+		assertTrue(supportDetails.findByPaymentId(UUID.randomUUID()).isEmpty());
+	}
+
 	@Test
 	void savingTheSameSnapshotCannotReopenAConsumedQuote() {
 		var quote = quote();

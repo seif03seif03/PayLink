@@ -76,6 +76,10 @@ class PaymentWalletAdapterTest {
 				+ "created_at TIMESTAMP WITH TIME ZONE NOT NULL, "
 				+ "FOREIGN KEY (owner_user_id) REFERENCES user_account(user_id))");
 		jdbc.execute("CREATE TABLE payment_wallet (owner_id VARCHAR(255) PRIMARY KEY)");
+		jdbc.execute("CREATE TABLE wallet_payment_reference (payment_id UUID PRIMARY KEY)");
+		jdbc.execute("CREATE TABLE payment_ledger_entry (operation_id VARCHAR(255))");
+		jdbc.execute("CREATE TABLE payment_execution (payment_id UUID PRIMARY KEY, payment_reference VARCHAR(100), "
+				+ "account_id UUID, agent_id UUID, bill_amount NUMERIC(12,2), fee_amount NUMERIC(12,2))");
 		jdbc.execute("""
 				CREATE TABLE payment_record (
 					payment_id UUID PRIMARY KEY,
@@ -182,6 +186,20 @@ class PaymentWalletAdapterTest {
 		assertEquals(LedgerEntryType.RELEASE, posting.getValue().entries().getFirst().type());
 		assertEquals(posting.getValue().entries().getFirst().holdId(),
 				posting.getValue().entries().getLast().holdId());
+	}
+
+	@Test
+	void replaysAnImportedLegacyHoldWithoutPostingTwice() throws Exception {
+		String operation = "legacy-hold";
+		String raw = "HOLD|" + customerId + "|52.50";
+		String hash = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+				.digest(raw.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+		jdbc.update("INSERT INTO payment_wallet_operation VALUES (?, ?, 'HOLD', ?, ?)", operation,
+				paymentId, hash, Timestamp.from(Instant.now()));
+		jdbc.update("INSERT INTO payment_ledger_entry VALUES (?)", operation);
+		assertTrue(wallet.hold(new HoldFundsCommand(customerId, paymentId,
+				Money.of(new BigDecimal("52.50")), operation)).held());
+		verify(ledger, never()).post(any());
 	}
 
 	@Test

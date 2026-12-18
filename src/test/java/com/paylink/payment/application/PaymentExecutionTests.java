@@ -79,10 +79,12 @@ class PaymentExecutionTests {
 	@BeforeEach
 	void setup() {
 		when(clock.instant()).thenReturn(start);
-		store = new PaymentExecutionStore(db, clock);
+		store = new PaymentExecutionStore(db, clock, mock(com.paylink.contracts.audit.AuditPort.class));
 		service = new PaymentExecutionService(store, manager, gateway, funding, events, clock);
-		new TransactionTemplate(manager).executeWithoutResult(tx -> store.enqueue(
-				new PaymentInitiationResult(id, ref, PaymentStatus.FUNDS_HELD, null), quote, inputs));
+		new TransactionTemplate(manager).executeWithoutResult(tx -> {
+			store.prepare(id, quote);
+			store.enqueue(new PaymentInitiationResult(id, "PAY-" + id, PaymentStatus.FUNDS_HELD, null), quote, inputs);
+		});
 	}
 
 	@Test

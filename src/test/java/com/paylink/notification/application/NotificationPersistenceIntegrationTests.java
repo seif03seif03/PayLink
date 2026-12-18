@@ -34,6 +34,22 @@ class NotificationPersistenceIntegrationTests {
 	private NotificationStore notificationStore;
 
 	@Test
+	void findsAllNotificationsForPaymentRatherThanConfusingPaymentAndEventIds() {
+		var first = completedEvent();
+		var second = new PaymentOutcomeEvent(UUID.randomUUID(), first.paymentId(), first.accountId(),
+				first.paymentReference(), first.status(), first.billAmount(), first.feeAmount(), first.totalAmount(),
+				null, first.occurredAt());
+		var other = completedEvent();
+		notificationStore.createForOutcome(first);
+		notificationStore.createForOutcome(second);
+		notificationStore.createForOutcome(other);
+		var results = notificationStore.findByPaymentId(first.paymentId());
+		assertEquals(4, results.size());
+		assertTrue(results.stream().allMatch(row -> row.eventId().equals(first.eventId())
+				|| row.eventId().equals(second.eventId())));
+	}
+
+	@Test
 	void longProviderReasonStillCreatesBothFailureNotifications() {
 		var original = completedEvent();
 		var failure = new PaymentOutcomeEvent(original.eventId(), original.paymentId(), original.accountId(),

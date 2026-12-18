@@ -23,6 +23,8 @@ public interface NotificationStore {
 
 	List<StoredNotification> findByEventId(UUID eventId);
 
+	List<StoredNotification> findByPaymentId(UUID paymentId);
+
 	List<UUID> dueIds(Instant now);
 
 	void tryDeliver(UUID id, Instant now, Consumer<StoredNotification> send);

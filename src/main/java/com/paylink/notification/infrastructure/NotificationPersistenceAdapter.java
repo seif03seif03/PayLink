@@ -125,6 +125,13 @@ public class NotificationPersistenceAdapter implements NotificationStore {
 	}
 
 	@Override
+	@Transactional(readOnly = true)
+	public List<StoredNotification> findByPaymentId(UUID paymentId) {
+		return notificationRepository.findAllByPaymentIdOrderByCreatedAtAscNotificationIdAsc(paymentId).stream()
+				.map(this::toStoredNotification).toList();
+	}
+
+	@Override
 	@Transactional
 	public StoredNotification recordAttempt(UUID notificationId, Instant attemptedAt, boolean delivered,
 			String failureReason) {

@@ -114,20 +114,26 @@ public class PaymentWalletAdapter implements WalletPort, AgentCashTransferPort, 
 		if (!payment.ownerAccountId().equals(command.accountId())) {
 			throw new IllegalArgumentException("Payment does not belong to the requested wallet");
 		}
+		if (payment.totalAmount().compareTo(command.amount().amount()) != 0) {
+			throw new IllegalArgumentException("Hold amount must match the payment total");
+		}
 		Wallet wallet = wallet(command.accountId());
 		String fingerprint = fingerprint("HOLD", wallet.id().toString(),
 				command.amount().amount().toPlainString());
-		if (operationApplied(command.operationId(), command.paymentId(), "HOLD", fingerprint)) {
+		String legacyFingerprint = fingerprint("HOLD", command.accountId().toString(),
+				command.amount().amount().toPlainString());
+		if (operationApplied(command.operationId(), command.paymentId(), "HOLD", fingerprint, legacyFingerprint)) {
 			return heldResult(command.paymentId());
 		}
 		lockWallets(List.of(wallet));
-		if (operationApplied(command.operationId(), command.paymentId(), "HOLD", fingerprint)) {
+		if (operationApplied(command.operationId(), command.paymentId(), "HOLD", fingerprint, legacyFingerprint)) {
 			return heldResult(command.paymentId());
 		}
 		if (ledgerQueries.balanceOf(wallet.id()).available().amount()
 				.compareTo(command.amount().amount()) < 0) {
 			return HoldResult.rejected("Insufficient available funds");
 		}
+		registerPaymentReference(command.paymentId());
 		if (!beginOperation(command.operationId(), command.paymentId(), "HOLD", fingerprint)) {
 			return heldResult(command.paymentId());
 		}
@@ -216,11 +222,12 @@ public class PaymentWalletAdapter implements WalletPort, AgentCashTransferPort, 
 		Wallet wallet = wallet(payment.ownerAccountId());
 		String fingerprint = fingerprint("RELEASE", payment.totalAmount().toPlainString(),
 				command.reason());
-		if (operationApplied(command.operationId(), command.paymentId(), "RELEASE", fingerprint)) {
+		String legacyFingerprint = fingerprint("RELEASE", payment.totalAmount().toPlainString());
+		if (operationApplied(command.operationId(), command.paymentId(), "RELEASE", fingerprint, legacyFingerprint)) {
 			return;
 		}
 		lockWallets(List.of(wallet));
-		if (operationApplied(command.operationId(), command.paymentId(), "RELEASE", fingerprint)) {
+		if (operationApplied(command.operationId(), command.paymentId(), "RELEASE", fingerprint, legacyFingerprint)) {
 			return;
 		}
 		if (ledgerQueries.balanceOfPayment(wallet.id(), command.paymentId(), LedgerBucket.HELD)
@@ -296,6 +303,11 @@ public class PaymentWalletAdapter implements WalletPort, AgentCashTransferPort, 
 
 	private boolean operationApplied(String operationId, UUID paymentId, String type,
 			String requestFingerprint) {
+		return operationApplied(operationId, paymentId, type, requestFingerprint, null);
+	}
+
+	private boolean operationApplied(String operationId, UUID paymentId, String type,
+			String requestFingerprint, String legacyFingerprint) {
 		var operations = jdbc.query("""
 				SELECT payment_id, operation_type, request_fingerprint
 				FROM payment_wallet_operation WHERE operation_id = ?
@@ -305,9 +317,15 @@ public class PaymentWalletAdapter implements WalletPort, AgentCashTransferPort, 
 			return false;
 		}
 		OperationData operation = operations.getFirst();
+		boolean sameFingerprint = operation.requestFingerprint().equals(requestFingerprint);
+		if (!sameFingerprint && legacyFingerprint != null
+				&& operation.requestFingerprint().equals(legacyFingerprint)) {
+			sameFingerprint = Boolean.TRUE.equals(jdbc.queryForObject(
+					"SELECT EXISTS (SELECT 1 FROM payment_ledger_entry WHERE operation_id = ?)",
+					Boolean.class, operationId));
+		}
 		if (!Objects.equals(operation.paymentId(), paymentId)
-				|| !operation.type().equals(type)
-				|| !operation.requestFingerprint().equals(requestFingerprint)) {
+				|| !operation.type().equals(type) || !sameFingerprint) {
 			throw new IllegalArgumentException("Wallet operation ID was reused with different arguments");
 		}
 		return true;
@@ -315,11 +333,27 @@ public class PaymentWalletAdapter implements WalletPort, AgentCashTransferPort, 
 
 	private PaymentData payment(UUID paymentId) {
 		Objects.requireNonNull(paymentId, "paymentId must not be null");
+		var current = jdbc.query("""
+				SELECT payment_reference, COALESCE(agent_id, account_id), bill_amount + fee_amount
+				FROM payment_execution WHERE payment_id = ?
+				""", (result, row) -> new PaymentData(result.getString(1),
+					result.getObject(2, UUID.class), result.getBigDecimal(3)), paymentId);
+		if (!current.isEmpty()) {
+			return current.getFirst();
+		}
 		return jdbc.queryForObject("""
 				SELECT payment_reference, owner_id, total_amount
 				FROM payment_record WHERE payment_id = ?
 				""", (result, row) -> new PaymentData(result.getString(1),
 					UUID.fromString(result.getString(2)), result.getBigDecimal(3)), paymentId);
+	}
+
+	private void registerPaymentReference(UUID paymentId) {
+		if (h2) {
+			jdbc.update("MERGE INTO wallet_payment_reference (payment_id) KEY (payment_id) VALUES (?)", paymentId);
+		} else {
+			jdbc.update("INSERT INTO wallet_payment_reference (payment_id) VALUES (?) ON CONFLICT DO NOTHING", paymentId);
+		}
 	}
 
 	private Wallet wallet(UUID accountId) {

@@ -61,6 +61,16 @@ class LedgerPostingServiceTests {
 	}
 
 	@Test
+	void longLedgerOperationGetsABoundedNamespacedAuditId() {
+		LedgerPostingCommand command = command("x".repeat(255), new BigDecimal("25.00"));
+		service.post(command);
+		var audit = org.mockito.ArgumentCaptor.forClass(com.paylink.contracts.audit.AuditRecordCommand.class);
+		verify(auditPort).record(audit.capture());
+		org.junit.jupiter.api.Assertions.assertTrue(audit.getValue().operationId().startsWith("ledger:"));
+		org.junit.jupiter.api.Assertions.assertTrue(audit.getValue().operationId().length() <= 200);
+	}
+
+	@Test
 	void exactOperationRetryDoesNotAppendOrAuditTwice() {
 		LedgerPostingCommand command = command("operation-replay", new BigDecimal("25.00"));
 		AtomicReference<String> fingerprint = new AtomicReference<>();

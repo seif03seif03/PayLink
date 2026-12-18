@@ -55,7 +55,16 @@ public class LedgerPostingService implements LedgerPort {
 				command.paymentId(), command.reason(), occurredAt);
 		store.appendEntries(entries);
 		auditPort.record(new AuditRecordCommand(command.actorAccountId(), command.paymentId(),
-				"LEDGER_POSTED", command.reason(), occurredAt, command.operationId()));
+				"LEDGER_POSTED", command.reason(), occurredAt, auditOperationId(command.operationId())));
+	}
+
+	private String auditOperationId(String operationId) {
+		try {
+			byte[] hash = MessageDigest.getInstance("SHA-256").digest(operationId.getBytes(StandardCharsets.UTF_8));
+			return "ledger:" + HexFormat.of().formatHex(hash);
+		} catch (NoSuchAlgorithmException exception) {
+			throw new IllegalStateException("SHA-256 unavailable", exception);
+		}
 	}
 
 	private List<LedgerEntry> entries(LedgerPostingCommand command,
