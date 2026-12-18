@@ -78,6 +78,15 @@ class WalletProvisioningAdapterTests {
 	}
 
 	@Test
+	void closedAccountCannotReuseItsPreviouslyProvisionedWallet() {
+		UUID accountId = addAccount("CUSTOMER", "ACTIVE");
+		provisioning.openWallet(accountId);
+		jdbc.update("UPDATE user_account SET account_status = 'CLOSED' WHERE user_id = ?", accountId);
+
+		assertThrows(IllegalArgumentException.class, () -> provisioning.openWallet(accountId));
+	}
+
+	@Test
 	void walletSchemaDoesNotStoreBalanceColumns() throws Exception {
 		List<String> columns = jdbc.execute((java.sql.Connection connection) -> {
 			try (var result = connection.getMetaData().getColumns(null, null, "WALLET", null)) {

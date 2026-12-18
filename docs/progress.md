@@ -4,6 +4,8 @@ Approved implementation order: Audit → Accounts → Ledger → Wallet. Audit P
 
 Statuses: NOT STARTED, IN PROGRESS, BLOCKED, IMPLEMENTED, TESTED, REVIEWED, COMPLETED.
 
+Verification environment: host PowerShell has no Java executable on `PATH`. Docker Desktop is running at `D:\Docker`, and the Java 25 image is cached. A full Maven run reported 227 passing tests from the prior source snapshot, but it stalled before exiting; a focused run of the latest Wallet changes did not reach compilation. Do not mark Ledger/Wallet tasks tested until a fresh run completes.
+
 ## Module 1 — Audit
 
 Existing implementation: AUD-01–03 are implemented and committed locally. Audit PR #24 is merged into develop; AUD-01–03 implementation and tests are complete. The shared `AuditPort` and `AuditRecordCommand` contracts now match current develop. Migration V418 follows the team's V401–V417 Phase 2 sequence.
@@ -85,7 +87,7 @@ Existing implementation: payment-specific tables currently store wallet movement
 - Acceptance/deliverable: schema/model preserve exact EGP cents and original entries cannot be edited/deleted.
 - Likely files: `ledger/domain`, `ledger/infrastructure`, migration and tests. Complexity Medium; risk accounting sign convention.
 - Implementation: added immutable `LedgerEntry` with explicit AVAILABLE/HELD buckets, signed `BigDecimal` amounts normalized to two piaster places, EGP-only currency, required wallet/type/time/operation fields, optional payment and hold references; added JPA mapping/repository and V422 append-only table with payment FK, domain checks, uniqueness, and PostgreSQL update/delete trigger. The wallet FK is deferred until Wallet owns its wallet table in WAL-01.
-- Tests written: domain sign/precision/required-field/fixed-EGP cases; JPA round-trip, duplicate key, and immutable mapping; migration sequence and database constraint checks. RED/GREEN execution is pending: this shell has no Java/JAVA_HOME or Docker CLI (`mvnw.cmd` cannot start).
+- Tests written: domain sign/precision/required-field/fixed-EGP cases; JPA round-trip, duplicate key, and immutable mapping; migration sequence and database constraint checks. Current-source RED/GREEN execution is pending because Docker container execution stalled before compilation.
 - Verification gate: LED-01 remains IN PROGRESS until the focused Maven tests and PostgreSQL migration checks can run. No module PR will be created until all modules are complete, per user direction.
 
 ### LED-02 — Implement idempotent ledger posting — IN PROGRESS
@@ -95,7 +97,7 @@ Existing implementation: payment-specific tables currently store wallet movement
 - Acceptance/deliverable: posted entries are immutable, auditable, and at most once per operation.
 - Likely files: ledger application/infrastructure and tests. Complexity High; risk transactional guarantees across JPA adapters.
 - Implementation: added neutral `contracts.ledger.LedgerPort` and atomic posting command types; service fingerprints semantic entry data, locks per operation ID, accepts exact replays, rejects conflicting reuse, appends operation+entries, then records Audit within the same transaction. V423 adds operation records/locks and links ledger entries to their posting operation; both operation and entry records are append-only.
-- Tests written: service success/replay/conflict/invalid amount/Audit failure plus H2 migration and transaction rollback coverage. Execution is pending the same unavailable Java/Docker toolchain; no RED/GREEN or rollback result is claimed yet.
+- Tests written: service success/replay/conflict/invalid amount/Audit failure plus H2 migration and transaction rollback coverage. Current-source execution is pending because Docker container execution stalled before compilation; no fresh RED/GREEN or rollback result is claimed yet.
 
 ### LED-03 — Derive available and held balances — IN PROGRESS
 - Purpose/scope: calculate buckets by summing signed entries; no stored balance overwrite.
@@ -104,7 +106,7 @@ Existing implementation: payment-specific tables currently store wallet movement
 - Acceptance/deliverable: queries reconcile to immutable entry history with exact decimal arithmetic.
 - Likely files: ledger query service/repository and tests. Complexity Medium; risk bucket sign semantics.
 - Implementation: added `LedgerQueryPort` contracts for exact available/held balance snapshots and bounded history pages; balances sum signed entries without stored totals and reject a negative reconstructed bucket; history sorts newest-first with UUID tie-break ordering.
-- Tests written: empty wallet; hold/capture/release arithmetic; negative-balance integrity; stable pagination; unknown wallet reads; and page parameter limits. Execution remains pending because Java/Docker are unavailable in this shell.
+- Tests written: empty wallet; hold/capture/release arithmetic; negative-balance integrity; stable pagination; unknown wallet reads; and page parameter limits. Current-source execution remains pending because Docker container execution stalled before compilation.
 
 ### LED-04 — Add compensating entries — IN PROGRESS
 - Purpose/scope: reverse/correct a posting by adding linked opposite entry, never editing source.
@@ -113,7 +115,7 @@ Existing implementation: payment-specific tables currently store wallet movement
 - Acceptance/deliverable: source remains unchanged and reversal is traceable and idempotent.
 - Likely files: ledger application/domain/repository and tests. Complexity Medium; risk refund ownership belongs to payment/support flow.
 - Implementation: reversal postings require a source ID, same wallet/bucket/payment/hold, and the exact opposite signed amount. Source rows are locked during validation; the database enforces one reversal per source and a self-reference; the source remains append-only. Reversals use LED-02 operation idempotency and Audit transaction handling.
-- Tests written: valid reversal, missing reference, wrong amount, duplicate source reversal, and migration uniqueness/FK constraints. Execution is pending the unavailable Java/Docker toolchain.
+- Tests written: valid reversal, missing reference, wrong amount, duplicate source reversal, and migration uniqueness/FK constraints. Current-source execution is pending because Docker container execution stalled before compilation.
 
 Ledger module DoD: LED-01–04 implementation, financial invariants, regression verification, and review complete. Per user direction, module PRs are deferred until every module is implemented; Wallet work may proceed before those PRs.
 
@@ -128,7 +130,7 @@ Existing implementation: `PaymentWalletAdapter` provides the current payment wal
 - Acceptance/deliverable: one wallet per eligible account and no wallet balance columns.
 - Likely files: wallet domain/infrastructure/migration/tests. Complexity Medium; risk cross-module transaction boundary.
 - Implementation: added an EGP `Wallet` model with CUSTOMER/AGENT/SYSTEM types, V425 wallet table with unique account ownership and account FK, and Ledger-to-Wallet FK. `AccountSnapshot` now carries account type so `openWallet` validates through the Accounts-owned port; it is idempotent, creates no balance columns, and maintains the legacy payment projection in the same transaction while payment flows move to Ledger.
-- Tests written: customer/agent association, duplicate open identity/timestamp, missing/staff/closed account rejection, no balance columns, shared-transaction rollback, V425 constraints and Ledger wallet FK. Execution is pending the unavailable Java/Docker toolchain.
+- Tests written: customer/agent association, duplicate open identity/timestamp, missing/staff/closed account rejection, no balance columns, shared-transaction rollback, V425 constraints and Ledger wallet FK. Current-source execution is pending because Docker container execution stalled before compilation.
 
 ### WAL-02 — Implement balance queries — IN PROGRESS
 - Purpose/scope: implement WalletPort balance query as a facade over Ledger available/held calculations.
@@ -137,7 +139,7 @@ Existing implementation: `PaymentWalletAdapter` provides the current payment wal
 - Acceptance/deliverable: port results exactly reflect ledger-derived balances.
 - Likely files: wallet application/adapter/tests. Complexity Medium; risk duplicate balance arithmetic.
 - Implementation: added account-scoped `WalletQueryPort` and `WalletQueryService`. It resolves ownership through Accounts and the Wallet directory, validates wallet owner/type consistency, delegates balance and history reads to `LedgerQueryPort`, and returns Ledger's exact values without recomputing them. The existing payment adapter remains on its legacy balance path until WAL-03 moves hold/capture/release writes to Ledger, avoiding mixed balance sources.
-- Tests written: Ledger balance delegation, history scoping, staff/missing-wallet rejection, and Ledger integrity-error propagation. Execution is pending the unavailable Java/Docker toolchain.
+- Tests written: Ledger balance delegation, history scoping, staff/missing-wallet rejection, and Ledger integrity-error propagation. Current-source execution is pending because Docker container execution stalled before compilation.
 
 ### WAL-03 — Implement hold, release, and capture — IN PROGRESS
 - Purpose/scope: implement approved WalletPort commands with operation IDs; reserve quote total and post debit/hold/fee/commission allocations through Ledger.
@@ -146,21 +148,24 @@ Existing implementation: `PaymentWalletAdapter` provides the current payment wal
 - Acceptance/deliverable: atomic, idempotent operations; no negative available balance; ledger is source of truth.
 - Likely files: wallet application/infrastructure and integration tests. Complexity High; risk lock ordering and shared transaction semantics.
 - Implementation: rewired `PaymentWalletAdapter` balance reads to the Wallet query port and hold/capture/release plus agent cash movements to append through `LedgerPort`. Wallet rows are locked in UUID order; operation IDs retain argument fingerprints; held amounts are checked per payment; capture allocates bill proceeds to a system clearing wallet, retained fees to revenue, and commission to the agent. System wallets are Wallet-owned and provisioned once. The V422 entry type constraint now includes biller settlement.
-- Tests: updated the adapter tests to assert Ledger posting behavior and capture allocation. Execution and transaction/concurrency verification are pending; the available shell currently lacks Java/JAVA_HOME and Docker.
+- Tests: updated adapter tests for Ledger posting/allocation, release posting, top-up approval and decline, rollback, and H2 wallet-lock serialization. Current-source execution and transaction/concurrency verification are pending because Docker container execution stalled before compilation.
 
-### WAL-04 — Implement top-up and agent cash — NOT STARTED
+### WAL-04 — Implement top-up and agent cash — IN PROGRESS
 - Purpose/scope: simulated card authorization boundary and atomic agent debit/customer credit operation; Wallet coordinates Ledger only.
 - Dependencies: WAL-01, LED-02, AUD-02; gateway/agent-cash contract approval.
 - Expected behavior/tests: approved/declined card, invalid amount, idempotency, insufficient agent funds, both sides commit or roll back.
 - Acceptance/deliverable: no balance mutation outside ledger; simulated gateway failure creates no money entry.
 - Likely files: wallet application/API adapter and tests. Complexity High; risk duplicated Seif payment logic.
+- Implementation: agent cash transfer is already routed by WAL-03 through one balanced Ledger posting with stable wallet lock order and operation ID. Added Wallet-owned `WalletTopUpPort` and `CardAuthorizationPort`; the Payment API now accepts a payment token and required idempotency key, while Wallet's local simulator approves only `SIMULATED_APPROVED`. Declines create no Ledger entry; approved top-ups add one AVAILABLE/TOP_UP entry and are covered by the same Ledger audit transaction. The token is fingerprinted for idempotency and not persisted; approved authorization references are deterministic in the simulator. Closed accounts are rejected before authorization.
+- Tests written: simulator approval/decline, Wallet top-up replay and Ledger posting, declined top-up with no posting, transaction rollback on Ledger failure, Payment-to-Wallet delegation, and rejection of reusing a closed account wallet. Current-source execution is pending because Docker container execution stalled before compilation.
 
-### WAL-05 — Verify concurrency and port integration — NOT STARTED
+### WAL-05 — Verify concurrency and port integration — IN PROGRESS
 - Purpose/scope: database-backed concurrent-operation tests and final WalletPort contract conformance.
 - Dependencies: WAL-03, WAL-04.
 - Expected behavior/tests: racing holds/spends, retries, DB failures, final ledger/balance reconciliation on PostgreSQL 17.
 - Acceptance/deliverable: invariants hold under concurrency and relevant H2/Postgres regression suites pass.
 - Likely files: wallet integration tests/config only. Complexity High; risk environment-specific isolation/locking.
+- Implementation status: WalletPort reads use ledger-derived balances; movement writers acquire wallet row locks in sorted UUID order and join Ledger's REQUIRED database transaction. Added an H2 concurrent-top-up serialization test. Multi-threaded/PostgreSQL 17 execution and full port regression remain pending because the latest container run did not reach compilation.
 
 Wallet module DoD: WAL-01–05 complete; WalletPort and financial invariants verified; review/docs/commits complete; Wallet-only PR to develop; Nada approves merge; integration confirmed.
 

@@ -40,7 +40,7 @@ public class WalletProvisioningAdapter implements WalletProvisioningPort {
 	@Override
 	public void openWallet(UUID accountId) {
 		Objects.requireNonNull(accountId, "accountId must not be null");
-		AccountSnapshot owner = accounts.findRequired(accountId);
+		AccountSnapshot owner = requiredOwner(accountId);
 		WalletType type = walletType(owner.accountType());
 		List<Wallet> existing = jdbc.query("""
 				SELECT wallet_id, owner_user_id, wallet_type, currency, created_at, wallet_code
@@ -56,9 +56,6 @@ public class WalletProvisioningAdapter implements WalletProvisioningPort {
 			}
 			ensurePaymentWallet(accountId.toString());
 			return;
-		}
-		if (owner.status() == AccountStatus.CLOSED) {
-			throw new IllegalArgumentException("closed accounts cannot open a wallet");
 		}
 		Wallet wallet = new Wallet(UUID.randomUUID(), accountId, type, "EGP", clock.instant(), null);
 		if (h2) {
@@ -119,6 +116,20 @@ public class WalletProvisioningAdapter implements WalletProvisioningPort {
 
 	void ensureWallet(String ownerId) {
 		openWallet(UUID.fromString(ownerId));
+	}
+
+	void validateActiveAccount(UUID accountId) {
+		if (requiredOwner(accountId).status() != AccountStatus.ACTIVE) {
+			throw new IllegalStateException("Blocked or closed accounts cannot move wallet funds");
+		}
+	}
+
+	private AccountSnapshot requiredOwner(UUID accountId) {
+		AccountSnapshot owner = accounts.findRequired(accountId);
+		if (owner.status() == AccountStatus.CLOSED) {
+			throw new IllegalArgumentException("closed accounts cannot use a wallet");
+		}
+		return owner;
 	}
 
 	private WalletType walletType(AccountType accountType) {

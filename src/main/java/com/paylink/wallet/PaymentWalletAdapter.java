@@ -20,6 +20,7 @@ import com.paylink.contracts.ledger.LedgerPort;
 import com.paylink.contracts.ledger.LedgerPostingCommand;
 import com.paylink.contracts.ledger.LedgerQueryPort;
 import com.paylink.contracts.wallet.AgentCashTransferPort;
+import com.paylink.contracts.wallet.CardAuthorizationPort;
 import com.paylink.contracts.wallet.CaptureFundsCommand;
 import com.paylink.contracts.wallet.HoldFundsCommand;
 import com.paylink.contracts.wallet.HoldResult;
@@ -27,6 +28,7 @@ import com.paylink.contracts.wallet.ReleaseFundsCommand;
 import com.paylink.contracts.wallet.WalletBalance;
 import com.paylink.contracts.wallet.WalletPort;
 import com.paylink.contracts.wallet.WalletQueryPort;
+import com.paylink.contracts.wallet.WalletTopUpPort;
 import com.paylink.wallet.application.WalletDirectory;
 import com.paylink.wallet.application.WalletNotFoundException;
 import com.paylink.wallet.domain.Wallet;
@@ -38,7 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 @Transactional
-public class PaymentWalletAdapter implements WalletPort, AgentCashTransferPort {
+public class PaymentWalletAdapter implements WalletPort, AgentCashTransferPort, WalletTopUpPort {
 	private final JdbcTemplate jdbc;
 	private final Clock clock;
 	private final WalletProvisioningAdapter walletProvisioner;
@@ -46,12 +48,14 @@ public class PaymentWalletAdapter implements WalletPort, AgentCashTransferPort {
 	private final WalletQueryPort walletQueries;
 	private final LedgerQueryPort ledgerQueries;
 	private final LedgerPort ledger;
+	private final CardAuthorizationPort cardAuthorizer;
 	private final boolean h2;
 
 	@Autowired
 	public PaymentWalletAdapter(JdbcTemplate jdbc, Clock clock,
 			WalletProvisioningAdapter walletProvisioner, WalletDirectory wallets,
-			WalletQueryPort walletQueries, LedgerQueryPort ledgerQueries, LedgerPort ledger) {
+			WalletQueryPort walletQueries, LedgerQueryPort ledgerQueries, LedgerPort ledger,
+			CardAuthorizationPort cardAuthorizer) {
 		this.jdbc = jdbc;
 		this.clock = clock;
 		this.walletProvisioner = walletProvisioner;
@@ -59,6 +63,7 @@ public class PaymentWalletAdapter implements WalletPort, AgentCashTransferPort {
 		this.walletQueries = walletQueries;
 		this.ledgerQueries = ledgerQueries;
 		this.ledger = ledger;
+		this.cardAuthorizer = cardAuthorizer;
 		this.h2 = Boolean.TRUE.equals(jdbc.execute((ConnectionCallback<Boolean>) connection ->
 				"H2".equalsIgnoreCase(connection.getMetaData().getDatabaseProductName())));
 	}
@@ -67,6 +72,38 @@ public class PaymentWalletAdapter implements WalletPort, AgentCashTransferPort {
 	@Transactional(readOnly = true)
 	public WalletBalance balanceOf(UUID accountId) {
 		return walletQueries.balanceOf(accountId);
+	}
+
+	@Override
+	public void topUp(UUID accountId, Money amount, String paymentToken, String operationId) {
+		Objects.requireNonNull(accountId, "accountId must not be null");
+		validateMoney(amount, "top-up amount", false);
+		requireOperationId(operationId);
+		if (paymentToken == null || paymentToken.isBlank() || paymentToken.length() > 255) {
+			throw new IllegalArgumentException("A valid payment token is required");
+		}
+		walletProvisioner.validateActiveAccount(accountId);
+		Wallet wallet = wallet(accountId);
+		String fingerprint = fingerprint("TOP_UP", wallet.id().toString(),
+				amount.amount().toPlainString(), paymentToken);
+		if (operationApplied(operationId, null, "TOP_UP", fingerprint)) {
+			return;
+		}
+		var authorization = cardAuthorizer.authorize(paymentToken, amount, operationId);
+		if (authorization == null || !authorization.approved()) {
+			throw new CardAuthorizationDeclinedException();
+		}
+		lockWallets(List.of(wallet));
+		if (operationApplied(operationId, null, "TOP_UP", fingerprint)) {
+			return;
+		}
+		if (!beginOperation(operationId, null, "TOP_UP", fingerprint)) {
+			return;
+		}
+		ledger.post(new LedgerPostingCommand(accountId, null, operationId,
+				"Card top-up " + authorization.authorizationReference(), List.of(
+						posting(wallet.id(), null, LedgerBucket.AVAILABLE,
+								amount.amount(), LedgerEntryType.TOP_UP))));
 	}
 
 	@Override
@@ -212,6 +249,8 @@ public class PaymentWalletAdapter implements WalletPort, AgentCashTransferPort {
 		if (agentAccountId.equals(customerAccountId)) {
 			throw new IllegalArgumentException("Agent and customer wallets must be different");
 		}
+		walletProvisioner.validateActiveAccount(agentAccountId);
+		walletProvisioner.validateActiveAccount(customerAccountId);
 		String fingerprint = fingerprint("AGENT_CASH_TRANSFER", agentAccountId.toString(),
 				customerAccountId.toString(), amount.amount().toPlainString());
 		if (operationApplied(operationId, null, "AGENT_CASH_TRANSFER", fingerprint)) {
@@ -318,8 +357,8 @@ public class PaymentWalletAdapter implements WalletPort, AgentCashTransferPort {
 	}
 
 	private void requireOperationId(String operationId) {
-		if (operationId == null || operationId.isBlank()) {
-			throw new IllegalArgumentException("operationId must not be blank");
+		if (operationId == null || operationId.isBlank() || operationId.length() > 255) {
+			throw new IllegalArgumentException("operationId must contain between 1 and 255 characters");
 		}
 	}
 

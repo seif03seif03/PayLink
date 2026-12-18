@@ -1,9 +1,14 @@
 package com.paylink.wallet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -11,6 +16,10 @@ import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import com.paylink.contracts.common.Money;
 import com.paylink.contracts.account.AccountPort;
@@ -29,6 +38,8 @@ import com.paylink.contracts.ledger.LedgerQueryPort;
 import com.paylink.contracts.ledger.LedgerBalance;
 import com.paylink.contracts.wallet.WalletBalance;
 import com.paylink.contracts.wallet.WalletQueryPort;
+import com.paylink.contracts.wallet.CardAuthorizationPort;
+import com.paylink.contracts.wallet.CardAuthorizationResult;
 import com.paylink.wallet.application.WalletDirectory;
 import com.paylink.wallet.domain.Wallet;
 import com.paylink.wallet.domain.WalletType;
@@ -36,17 +47,21 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class PaymentWalletAdapterTest {
 
-	private final JdbcTemplate jdbc = new JdbcTemplate(new DriverManagerDataSource(
-			"jdbc:h2:mem:wallet-adapter;MODE=PostgreSQL;DB_CLOSE_DELAY=-1", "sa", ""));
+	private final DriverManagerDataSource dataSource = new DriverManagerDataSource(
+			"jdbc:h2:mem:wallet-adapter;MODE=PostgreSQL;DB_CLOSE_DELAY=-1", "sa", "");
+	private final JdbcTemplate jdbc = new JdbcTemplate(dataSource);
 	private PaymentWalletAdapter wallet;
 	private LedgerPort ledger;
 	private LedgerQueryPort ledgerQueries;
 	private WalletQueryPort walletQueries;
 	private WalletDirectory wallets;
 	private WalletProvisioningAdapter provisioning;
+	private CardAuthorizationPort cardAuthorizer;
 	private UUID customerId;
 	private UUID paymentId;
 	private UUID customerWalletId;
@@ -83,6 +98,7 @@ class PaymentWalletAdapterTest {
 		walletQueries = mock(WalletQueryPort.class);
 		wallets = mock(WalletDirectory.class);
 		provisioning = mock(WalletProvisioningAdapter.class);
+		cardAuthorizer = mock(CardAuthorizationPort.class);
 		customerId = UUID.randomUUID();
 		paymentId = UUID.randomUUID();
 		customerWalletId = UUID.randomUUID();
@@ -98,7 +114,7 @@ class PaymentWalletAdapterTest {
 		when(walletQueries.balanceOf(any())).thenReturn(new WalletBalance(customerWalletId,
 				Money.of(new BigDecimal("100.00")), Money.of(BigDecimal.ZERO)));
 		wallet = new PaymentWalletAdapter(jdbc, ClockHolder.CLOCK, provisioning, wallets,
-				walletQueries, ledgerQueries, ledger);
+				walletQueries, ledgerQueries, ledger, cardAuthorizer);
 		jdbc.update("INSERT INTO payment_record VALUES (?, ?, ?, ?)",
 				paymentId, "PL-" + paymentId, customerId.toString(), new BigDecimal("52.50"));
 	}
@@ -167,6 +183,92 @@ class PaymentWalletAdapterTest {
 	}
 
 	@Test
+	void approvedTopUpIsIdempotentAndPostsOneLedgerCredit() {
+		when(cardAuthorizer.authorize("SIMULATED_APPROVED", Money.of(new BigDecimal("100.00")), "TOPUP-1"))
+				.thenReturn(new CardAuthorizationResult(true, "SIM-REF-1"));
+
+		wallet.topUp(customerId, Money.of(new BigDecimal("100.00")), "SIMULATED_APPROVED", "TOPUP-1");
+		wallet.topUp(customerId, Money.of(new BigDecimal("100.00")), "SIMULATED_APPROVED", "TOPUP-1");
+
+		verify(cardAuthorizer).authorize("SIMULATED_APPROVED",
+				Money.of(new BigDecimal("100.00")), "TOPUP-1");
+		org.mockito.ArgumentCaptor<com.paylink.contracts.ledger.LedgerPostingCommand> posting =
+				org.mockito.ArgumentCaptor.forClass(com.paylink.contracts.ledger.LedgerPostingCommand.class);
+		verify(ledger).post(posting.capture());
+		assertEquals(LedgerEntryType.TOP_UP, posting.getValue().entries().getFirst().type());
+		assertEquals(new BigDecimal("100.00"), posting.getValue().entries().getFirst().signedAmount());
+		String fingerprint = jdbc.queryForObject("SELECT request_fingerprint FROM payment_wallet_operation "
+				+ "WHERE operation_id = 'TOPUP-1'", String.class);
+		assertFalse(fingerprint.contains("SIMULATED_APPROVED"));
+	}
+
+	@Test
+	void declinedTopUpDoesNotPostAnyLedgerEntry() {
+		when(cardAuthorizer.authorize("SIMULATED_DECLINED", Money.of(new BigDecimal("100.00")), "TOPUP-2"))
+				.thenReturn(new CardAuthorizationResult(false, null));
+
+		org.junit.jupiter.api.Assertions.assertThrows(CardAuthorizationDeclinedException.class,
+				() -> wallet.topUp(customerId, Money.of(new BigDecimal("100.00")),
+						"SIMULATED_DECLINED", "TOPUP-2"));
+
+		verify(ledger, never()).post(any());
+	}
+
+	@Test
+	void ledgerFailureRollsBackTheWalletOperationForAnApprovedTopUp() {
+		when(cardAuthorizer.authorize("SIMULATED_APPROVED", Money.of(new BigDecimal("100.00")), "TOPUP-3"))
+				.thenReturn(new CardAuthorizationResult(true, "SIM-REF-3"));
+		doThrow(new IllegalStateException("ledger unavailable")).when(ledger).post(any());
+		TransactionTemplate transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+
+		org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+				() -> transaction.executeWithoutResult(status -> wallet.topUp(customerId,
+						Money.of(new BigDecimal("100.00")), "SIMULATED_APPROVED", "TOPUP-3")));
+
+		assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM payment_wallet_operation "
+				+ "WHERE operation_id = 'TOPUP-3'", Integer.class));
+	}
+
+	@Test
+	void concurrentTopUpsForOneWalletSerializeBeforeLedgerPosting() throws Exception {
+		when(cardAuthorizer.authorize(anyString(), any(), anyString()))
+				.thenReturn(new CardAuthorizationResult(true, "SIM-REF"));
+		AtomicInteger activePostings = new AtomicInteger();
+		AtomicInteger maximumConcurrentPostings = new AtomicInteger();
+		doAnswer(invocation -> {
+			int active = activePostings.incrementAndGet();
+			maximumConcurrentPostings.accumulateAndGet(active, Math::max);
+			try {
+				Thread.sleep(75);
+			} finally {
+				activePostings.decrementAndGet();
+			}
+			return null;
+		}).when(ledger).post(any());
+		var start = new CountDownLatch(1);
+		var transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+		var executor = Executors.newFixedThreadPool(2);
+		try {
+			var first = executor.submit(() -> {
+				await(start);
+				transaction.executeWithoutResult(status -> wallet.topUp(customerId,
+						Money.of(new BigDecimal("10.00")), "SIMULATED_APPROVED", "TOPUP-RACE-1"));
+			});
+			var second = executor.submit(() -> {
+				await(start);
+				transaction.executeWithoutResult(status -> wallet.topUp(customerId,
+						Money.of(new BigDecimal("10.00")), "SIMULATED_APPROVED", "TOPUP-RACE-2"));
+			});
+			start.countDown();
+			first.get(5, TimeUnit.SECONDS);
+			second.get(5, TimeUnit.SECONDS);
+		} finally {
+			executor.shutdownNow();
+		}
+		assertEquals(1, maximumConcurrentPostings.get());
+	}
+
+	@Test
 	void agentCashTransferMovesFundsThroughWalletAndIsIdempotent() {
 		UUID agentId = UUID.randomUUID();
 		addAccount(agentId, "AGENT");
@@ -189,6 +291,17 @@ class PaymentWalletAdapterTest {
 
 	private void addAccount(UUID accountId, String type) {
 		jdbc.update("INSERT INTO user_account VALUES (?, ?, 'ACTIVE')", accountId, type);
+	}
+
+	private void await(CountDownLatch start) {
+		try {
+			if (!start.await(5, TimeUnit.SECONDS)) {
+				throw new IllegalStateException("Concurrent test did not start");
+			}
+		} catch (InterruptedException exception) {
+			Thread.currentThread().interrupt();
+			throw new IllegalStateException("Concurrent test was interrupted", exception);
+		}
 	}
 
 	private void insertWallet(UUID ownerId, UUID walletId, String type) {
