@@ -13,6 +13,12 @@ SECRET = os.environ.get('MOCK_SIGNING_SECRET', 'paylink-local-signing-secret')
 payments = {}
 
 
+def payment_outcome(inputs):
+    if inputs.get('accountNumber') == 'REFUSE':
+        return 'REFUSED', 'Mock biller refused payment'
+    return 'SUCCESS', 'approved'
+
+
 class Handler(BaseHTTPRequestHandler):
     def request_body(self):
         if self.headers.get('Transfer-Encoding', '').lower() != 'chunked':
@@ -68,11 +74,9 @@ class Handler(BaseHTTPRequestHandler):
                                           'customerName': 'Demo Customer', 'amount': 35000 if prefix == '/v2' else 350,
                                           'currency': 'EGP', 'message': 'approved'})
             reference = body['paymentReference']
-            result = {'status': 'SUCCESS', 'paymentReference': reference,
-                      'billerReference': body['billerReference'], 'message': 'approved'}
-            if body.get('customerInputs', {}).get('accountNumber') == 'REFUSE':
-                result['status'] = 'REFUSED'
-                result['message'] = 'Mock biller refused payment'
+            status, message = payment_outcome(body.get('customerInputs', {}))
+            result = {'status': status, 'paymentReference': reference,
+                      'billerReference': body['billerReference'], 'message': message}
             payments[reference] = result
             return self.respond(200, result)
         except (KeyError, ValueError, TypeError, ET.ParseError):
