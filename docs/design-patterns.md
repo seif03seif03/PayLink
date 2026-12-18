@@ -17,6 +17,7 @@ short snippets are excerpts; follow the links for complete final code.
 | Factory-style registry | `src/main/java/com/paylink/biller/integration/` | `src/test/java/com/paylink/biller/integration/` |
 | Observer-style events | `src/main/java/com/paylink/notification/application/`, `payment/application/`, `contracts/payment/` | `src/test/java/com/paylink/notification/application/` |
 | Repository | `src/main/java/com/paylink/account/application/`, `account/infrastructure/` | `src/test/java/com/paylink/account/infrastructure/` |
+| State | `src/main/java/com/paylink/payment/domain/`, `contracts/payment/` | `src/test/java/com/paylink/payment/domain/` |
 
 ### 1. Strategy: selecting a fee algorithm
 
@@ -157,6 +158,54 @@ remove the separate repository query.
 semantics. Reusing the ordinary read could allow concurrent changes that the
 locked query is intended to serialize. Final code remains the linked adapter and
 [`UserAccountRepository`](../src/main/java/com/paylink/account/infrastructure/UserAccountRepository.java).
+
+### 6. State: payment lifecycle
+
+**Problem.** The legal next action depends on a payment's current state. Invalid
+transitions must fail before the payment or its history is changed.
+
+**Before.** The earlier [`PaymentStateMachine`](../src/main/java/com/paylink/payment/domain/PaymentStateMachine.java)
+used a central transition table (the original is preserved in Git before this
+State-pattern change):
+
+```java
+private static final Map<PaymentStatus, Set<PaymentStatus>> ALLOWED_TRANSITIONS = allowedTransitions();
+
+public static void requireAllowed(PaymentStatus from, PaymentStatus to) {
+    if (!ALLOWED_TRANSITIONS.getOrDefault(from, Set.of()).contains(to)) {
+        throw new InvalidPaymentTransitionException(from, to);
+    }
+}
+```
+
+**AI refactoring prompt.** “Encapsulate payment transition behavior using State
+objects, preserving all legal and illegal transitions and the existing public
+`PaymentStateMachine` API.”
+
+**AI answer.** Introduce immutable state implementations with `transitionTo`
+and `isTerminal`; resolve each existing `PaymentStatus` to a shared state object,
+and make `Payment` delegate its transition to the current state.
+
+**Critique and decision.** The proposed design adds classes and indirection for
+a small, stable lifecycle, and a careless rewrite can change terminal states or
+allow a refund directly from UNKNOWN. Preserve the original transition tests and
+public API, use immutable shared instances, and run the state and payment tests.
+The implementation was already recorded in local commit `c5d2bd1` and was brought
+onto this branch; the prompt and answer above are a new illustrative review,
+not a claim that the original commit was generated from that prompt.
+
+**Final code.** [`PaymentLifecycleState`](../src/main/java/com/paylink/payment/domain/PaymentLifecycleState.java),
+[`PaymentLifecycleStates`](../src/main/java/com/paylink/payment/domain/PaymentLifecycleStates.java),
+[`PaymentStateMachine`](../src/main/java/com/paylink/payment/domain/PaymentStateMachine.java)
+and [`Payment`](../src/main/java/com/paylink/payment/domain/Payment.java). For example,
+the UNKNOWN state explicitly permits only completed or failed outcomes:
+
+```java
+if (next == PaymentStatus.COMPLETED || next == PaymentStatus.FAILED) {
+    return PaymentStateMachine.stateFor(next);
+}
+return reject(next);
+```
 
 The sections below retain the earlier implementation catalogue and verification
 notes; the review above records the newly requested prompt, answer and critique.

@@ -16,7 +16,7 @@ public final class Payment {
 	private final String reference;
 	private final Clock clock;
 	private final List<PaymentStatusHistory> statusHistory = new ArrayList<>();
-	private PaymentStatus status = PaymentStatus.INITIATED;
+	private PaymentLifecycleState state = PaymentStateMachine.stateFor(PaymentStatus.INITIATED);
 
 	public Payment(UUID id, String reference, Clock clock) {
 		this.id = Objects.requireNonNull(id, "id must not be null");
@@ -33,7 +33,7 @@ public final class Payment {
 	}
 
 	public PaymentStatus status() {
-		return status;
+		return state.status();
 	}
 
 	public List<PaymentStatusHistory> statusHistory() {
@@ -46,9 +46,9 @@ public final class Payment {
 
 	public void transitionAt(PaymentStatus nextStatus, String reason, Instant changedAt) {
 		Objects.requireNonNull(nextStatus, "nextStatus must not be null");
-		PaymentStateMachine.requireAllowed(status, nextStatus);
-		PaymentStatus previousStatus = status;
-		status = nextStatus;
+		PaymentStatus previousStatus = state.status();
+		PaymentLifecycleState nextState = state.transitionTo(nextStatus);
+		state = nextState;
 		statusHistory.add(new PaymentStatusHistory(previousStatus, nextStatus, reason, changedAt));
 	}
 
