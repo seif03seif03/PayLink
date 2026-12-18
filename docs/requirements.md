@@ -1,10 +1,10 @@
-# PayLink Requirements Pack (Phase 1)
+# PayLink Requirements Pack
 
 | | |
 |---|---|
 | **Project** | PayLink: bill-payment and wallet backend |
-| **Phase** | 1: Requirements, design, DevOps foundation |
-| **Version** | 1.0 |
+| **Phase** | Final project requirements |
+| **Version** | 2.0 |
 | **Team / authors** | Seif Mohamed (team leader), Nada Mostafa, Ahmed Tamer |
 | **Product lead (Phase 1)** | Ahmed Tamer |
 
@@ -72,7 +72,7 @@ These values are stored in configuration (database), not hard-coded.
 | SentToBiller | Biller refuses | Failed |
 | SentToBiller | No answer within timeout | Unknown |
 | Unknown | Biller later confirms (callback, retry, settlement file) | Completed |
-| Unknown | Biller later refuses, or reconciliation finds no payment | Failed |
+| Unknown | Biller later refuses or reconciliation confirms a definitive no-payment result | Failed |
 | Failed | Hold released to wallet | Refunded |
 
 Completed, Rejected and Refunded are final. A payment in Unknown is never refunded automatically.
@@ -603,15 +603,7 @@ Each requirement is measurable.
 | D-16 | Authentication method | Not specified | Token-based (JWT) with roles CUSTOMER, AGENT, SUPPORT, ADMIN | Standard and testable |
 | D-17 | Currency and precision | 2.6 | EGP only; decimals with 2 places (biller v2 uses piasters, converted inside the adapter) | Isolates the ElectroCo v2 change |
 
-### 8.2 Questions to ask the instructors (open)
-
-1. Should the NetCo batch integration be implemented for full marks, or is it only a bonus?
-2. For the ElectroCo v2 request signing, is HMAC-SHA256 with a shared secret acceptable in the mock?
-3. Can the "simulated card" gateway be an internal module, or must it be a separate mock container?
-4. Is a simple message broker (for example RabbitMQ or Redis streams) acceptable for the event-driven evolution?
-5. Which language and framework are expected to be declared in Phase 1? Decided by the team:** Spring Boot (Java 25, Maven), PostgreSQL 17, Docker Compose. Fixed for Phase 2, as the brief requires.
-
-### 8.3 AI-assisted questions and corrections
+### 8.2 AI-assisted questions and corrections
 
 | Prompt | What the AI got wrong or asked | What we changed |
 |---|---|---|
@@ -640,6 +632,6 @@ Each requirement is measurable.
 
 | Role | Name | Date |
 |---|---|---|
-|| Product lead | Ahmed Tamer | 2026-11-26 |
+| Product lead | Ahmed Tamer | 2026-11-26 |
 | Quality and DevOps lead | Seif Mohamed | 2026-11-26 |
 | Architecture lead | Nada Mostafa | 2026-11-26 |
