@@ -1,10 +1,10 @@
-# PayLink Requirements Pack (Phase 1)
+# PayLink Requirements Pack
 
 | | |
 |---|---|
 | **Project** | PayLink: bill-payment and wallet backend |
-| **Phase** | 1: Requirements, design, DevOps foundation |
-| **Version** | 1.0 |
+| **Phase** | Final project requirements |
+| **Version** | 2.0 |
 | **Team / authors** | Seif Mohamed (team leader), Nada Mostafa, Ahmed Tamer |
 | **Product lead (Phase 1)** | Ahmed Tamer |
 
@@ -72,7 +72,7 @@ These values are stored in configuration (database), not hard-coded.
 | SentToBiller | Biller refuses | Failed |
 | SentToBiller | No answer within timeout | Unknown |
 | Unknown | Biller later confirms (callback, retry, settlement file) | Completed |
-| Unknown | Biller later refuses, or reconciliation finds no payment | Failed |
+| Unknown | Biller later refuses or reconciliation confirms a definitive no-payment result | Failed |
 | Failed | Hold released to wallet | Refunded |
 
 Completed, Rejected and Refunded are final. A payment in Unknown is never refunded automatically.
@@ -609,7 +609,7 @@ Each requirement is measurable.
 2. For the ElectroCo v2 request signing, is HMAC-SHA256 with a shared secret acceptable in the mock?
 3. Can the "simulated card" gateway be an internal module, or must it be a separate mock container?
 4. Is a simple message broker (for example RabbitMQ or Redis streams) acceptable for the event-driven evolution?
-5. Which language and framework are expected to be declared in Phase 1? Decided by the team:** Spring Boot (Java 25, Maven), PostgreSQL 17, Docker Compose. Fixed for Phase 2, as the brief requires.
+5. Which language and framework are expected to be declared in Phase 1? Decided by the team: Spring Boot (Java 25, Maven), PostgreSQL 17, Docker Compose. Fixed for Phase 2, as the brief requires.
 
 ### 8.3 AI-assisted questions and corrections
 
@@ -640,6 +640,6 @@ Each requirement is measurable.
 
 | Role | Name | Date |
 |---|---|---|
-|| Product lead | Ahmed Tamer | 2026-11-26 |
+| Product lead | Ahmed Tamer | 2026-11-26 |
 | Quality and DevOps lead | Seif Mohamed | 2026-11-26 |
 | Architecture lead | Nada Mostafa | 2026-11-26 |

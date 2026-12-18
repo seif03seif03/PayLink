@@ -1,9 +1,7 @@
 # PayLink final report
 
-**Project status:** working deliverables branch, 18 December 2026. The system,
-tests and local deployment were verified as described below. This report does not
-claim that the branch has been merged, that a GitHub runner is configured, or
-that the demo video has been recorded.
+**Project status:** the system, tests and local deployment were verified on
+18 December 2026. The demo video remains to be recorded.
 
 ## 1. Purpose and architecture
 
@@ -49,13 +47,12 @@ problems, code excerpts, AI suggestions and critiques.
 
 ## 3. Testing and results
 
-The latest clean PostgreSQL-backed full Maven verification recorded on
-18 December passed **320 tests, with zero failures, errors or skips**. After that
-run, an additional ElectroCo invalid-input test was added; the final focused
-adapter and bridge run passed **5 tests**, and the mock-server suite passed **4**.
+The PostgreSQL-backed full Maven verification on the merged checkout recorded on
+18 December passed **321 tests, with zero failures, errors or skips**. The
+mock-server suite passed **4 tests**.
 Checkstyle passed. The clean report measured **525 of 618 domain lines covered
 (84.95%)**, exceeding the required 70%; the CI coverage script enforces strictly
-greater than 70%. These are local results, not a claim about a hosted Actions run.
+greater than 70%. These figures are from local verification.
 
 There is one PostgreSQL integration test for each of the eight hard cases:
 duplicate submission, slow ElectroCo, AquaCo refusal/refund, competing payments,
@@ -81,8 +78,8 @@ not undo migrations.
 The full stack was tested locally from a fresh database and all three biller
 payments completed. A release-tag switch preserved test data; the test tags used
 identical image contents, so older-version schema compatibility remains unproven.
-The workflow still needs to be merged and exercised on `main` with a registered
-runner and any required GitHub environment setup. The [deployment comparison](deployment-comparison.md)
+The workflow ran on `main` using a registered Windows self-hosted runner; its
+deployment job completed successfully on 18 December. The [deployment comparison](deployment-comparison.md)
 compares the laptop with a VM and managed containers; no cloud deployment was made.
 
 ## 5. Lessons from AI-assisted work
@@ -101,10 +98,9 @@ boundaries, precise logs and human review are necessary before accepting output.
 
 ## 6. Remaining work and limits
 
-- Register the self-hosted runner, merge the branch and observe a successful
-  push-to-main deployment and rollback rehearsal with appropriate releases.
 - Record the required eight-minute video: successful payment, failed payment and
   refund, and pipeline deployment. No video is claimed here.
+- Rehearse rollback with different application releases to check compatibility.
 - Measure the performance targets under representative load; the architecture
   analysis is not a benchmark. Clarify real ElectroCo signing and escaping rules
   before replacing the mock contract with a provider integration.
