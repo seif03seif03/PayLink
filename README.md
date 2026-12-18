@@ -12,8 +12,12 @@ PayLink is a Java 25 Spring Boot backend for utility-bill payments from a digita
 From the repository root:
 
 ```bash
-docker compose up --build
+docker compose up --build -d
+docker compose ps -a
 ```
+
+Wait until the app and database are healthy and `demo-data` has exited with code
+0. The first build can take several minutes while dependencies are downloaded.
 
 After startup, check the application health endpoint:
 
@@ -75,6 +79,11 @@ On Windows PowerShell, use:
 The [CI workflow](.github/workflows/ci.yml) runs on every push and pull request. It uses Temurin Java 25, runs `./mvnw -B verify` with a disposable PostgreSQL service for the financial hard cases, tests the mocks, uploads the JaCoCo report, validates the deployment configuration, and builds versioned application, mock-biller and seed images. The pipeline reports domain-package line coverage and fails unless it is above 70%. The local report is at `target/site/jacoco/index.html`; run `python scripts/check-domain-coverage.py` after Maven verification to check the same threshold locally.
 
 Open the repository's **Actions** tab in GitHub to see the workflow status and logs.
+
+The [deployment comparison](docs/deployment-comparison.md),
+[final report](docs/final-report.md) and [prompt log](docs/prompt-log.md) are in
+the repository. Page-limited PDF copies of the comparison and report are in
+[`output/pdf/`](output/pdf/).
 
 ## Deployment and rollback
 
