@@ -24,6 +24,7 @@ import org.mockito.InOrder;
 import com.paylink.contracts.account.AccountPort;
 import com.paylink.contracts.account.AccountSnapshot;
 import com.paylink.contracts.account.AccountStatus;
+import com.paylink.contracts.account.AccountType;
 import com.paylink.contracts.account.VerificationLevel;
 import com.paylink.contracts.common.Money;
 import com.paylink.contracts.fraud.FraudCheckRequest;
@@ -99,7 +100,8 @@ class PaymentAttemptServiceTests {
 	}
 
 	private AccountSnapshot account(AccountStatus status) {
-		return new AccountSnapshot(ACCOUNT_ID, status, VerificationLevel.BASIC, null);
+		return new AccountSnapshot(ACCOUNT_ID, AccountType.CUSTOMER, status,
+				VerificationLevel.BASIC, null);
 	}
 
 	private FraudAccountVelocityLockRepository lockRepository() {

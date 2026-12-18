@@ -50,20 +50,33 @@ public class PaymentExecutionStore implements PaymentSubmissionQueue, PaymentRea
 
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
+	public void prepare(UUID paymentId, QuoteSnapshot quote) {
+		db.update("""
+				insert into payment_execution(payment_id,payment_reference,account_id,agent_id,
+				service_id,biller_code,bill_amount,fee_amount,status,due_at)
+				values (?,?,?,?,?,?,?,?,'INITIATED',null)
+				""", paymentId, "PAY-" + paymentId, quote.accountId(), quote.agentAccountId(),
+				quote.serviceId(), quote.billerCode(), quote.billAmount().amount(), quote.feeAmount().amount());
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void discard(UUID paymentId) {
+		if (db.update("delete from payment_execution where payment_id=? and status='INITIATED'", paymentId) != 1) {
+			throw new IllegalStateException("Could not discard the unfunded payment");
+		}
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
 	public void enqueue(PaymentInitiationResult held, QuoteSnapshot quote, Map<String, String> inputs) {
 		if (held.status() != PaymentStatus.FUNDS_HELD) {
 			throw new IllegalArgumentException("A submission requires held funds");
 		}
-		db.update("""
-				insert into payment_execution(payment_id,payment_reference,account_id,agent_id,
-				service_id,biller_code,bill_amount,fee_amount,status,due_at)
-				values (?,?,?,?,?,?,?,?,'INITIATED',?)
-				""", held.paymentId(), held.paymentReference(), quote.accountId(), quote.agentAccountId(),
-				quote.serviceId(), quote.billerCode(), quote.billAmount().amount(), quote.feeAmount().amount(),
-				Timestamp.from(clock.instant()));
 		inputs.forEach((key, value) -> db.update("insert into payment_submission_input values (?,?,?)",
 				held.paymentId(), key, value));
 		transition(held.paymentId(), PaymentStatus.INITIATED, held.status(), "Wallet hold accepted");
+		schedule(held.paymentId(), clock.instant());
 	}
 
 	public List<String> due() {

@@ -28,6 +28,7 @@ import com.paylink.contracts.payment.QuoteSnapshot;
 import com.paylink.contracts.wallet.AgentCashTransferPort;
 import com.paylink.contracts.wallet.HoldResult;
 import com.paylink.contracts.wallet.WalletPort;
+import com.paylink.contracts.wallet.WalletTopUpPort;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -49,7 +50,8 @@ class PaymentBillerEndToEndTests {
 	@MockitoBean private BillerCatalogPort catalog;
 	@MockitoBean private PaymentLimitRulePort limits;
 	@MockitoBean private BillerGatewayFactory gateways;
-	@MockitoBean(extraInterfaces = AgentCashTransferPort.class) private WalletPort wallet;
+	@MockitoBean(extraInterfaces = {AgentCashTransferPort.class, WalletTopUpPort.class})
+	private WalletPort wallet;
 
 	@Test
 	void storedInquiryReferenceReachesProviderAndCompletionCapturesHold() {

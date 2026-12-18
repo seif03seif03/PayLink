@@ -31,6 +31,8 @@ public class SecurityConfiguration {
 				.csrf(csrf -> csrf.disable())
 				.authorizeHttpRequests(authorize -> authorize
 						.requestMatchers("/api/admin/**").hasRole("ADMIN")
+						.requestMatchers("/api/support/**").hasRole("SUPPORT")
+						.requestMatchers("/api/accounts/me/**").hasAnyRole("CUSTOMER", "AGENT")
 						.requestMatchers("/api/payments/wallet/agent-cash").hasRole("AGENT")
 						.requestMatchers("/api/payments/**").hasAnyRole("CUSTOMER", "AGENT")
 						.anyRequest().permitAll())

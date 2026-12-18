@@ -19,6 +19,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import com.paylink.contracts.notification.NotificationChannel;
 import com.paylink.contracts.notification.NotificationDeliveryPort;
 import com.paylink.contracts.notification.NotificationRequest;
+import com.paylink.contracts.notification.NotificationRequestedEvent;
 import com.paylink.contracts.payment.PaymentOutcomeEvent;
 import com.paylink.contracts.payment.PaymentStatus;
 import com.paylink.contracts.payment.PendingPaymentNotifications;
@@ -52,6 +53,18 @@ public class NotificationListener {
 		if (event.status() == PaymentStatus.COMPLETED || event.status() == PaymentStatus.FAILED) {
 			executor.execute(() -> dispatch(event));
 		}
+	}
+
+	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+	public void onNotificationRequested(NotificationRequestedEvent event) {
+		executor.execute(() -> {
+			var channels = EnumSet.of(NotificationChannel.SMS);
+			if (hasPushToken.test(event.recipientAccountId())) {
+				channels.add(NotificationChannel.PUSH);
+			}
+			store.createForMessage(event, channels)
+					.forEach(row -> attempt(row.notificationId(), clock.instant()));
+		});
 	}
 
 	private void dispatch(PaymentOutcomeEvent event) {

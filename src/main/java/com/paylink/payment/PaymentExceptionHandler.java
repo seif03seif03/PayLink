@@ -3,6 +3,7 @@ package com.paylink.payment;
 import java.util.Map;
 
 import com.paylink.wallet.InsufficientAgentFundsException;
+import com.paylink.wallet.CardAuthorizationDeclinedException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -21,9 +22,9 @@ public class PaymentExceptionHandler {
 		return ResponseEntity.unprocessableEntity().body(Map.of("error", exception.getMessage()));
 	}
 
-	@ExceptionHandler(CardTopUpUnavailableException.class)
-	ResponseEntity<Map<String, String>> cardTopUpUnavailable(CardTopUpUnavailableException exception) {
-		return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).body(Map.of("error", exception.getMessage()));
+	@ExceptionHandler(CardAuthorizationDeclinedException.class)
+	ResponseEntity<Map<String, String>> cardAuthorizationDeclined(CardAuthorizationDeclinedException exception) {
+		return ResponseEntity.unprocessableEntity().body(Map.of("error", exception.getMessage()));
 	}
 
 	@ExceptionHandler(IdempotencyConflictException.class)

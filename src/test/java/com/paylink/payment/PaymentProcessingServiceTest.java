@@ -1,14 +1,13 @@
 package com.paylink.payment;
 
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.math.BigDecimal;
 import java.sql.ResultSet;
@@ -25,6 +24,7 @@ import com.paylink.catalog.api.BillerCatalogPort;
 import com.paylink.contracts.wallet.CaptureFundsCommand;
 import com.paylink.contracts.wallet.AgentCashTransferPort;
 import com.paylink.contracts.wallet.WalletPort;
+import com.paylink.contracts.wallet.WalletTopUpPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -39,12 +39,14 @@ class PaymentProcessingServiceTest {
 
 	private JdbcTemplate jdbc;
 	private WalletPort walletPort;
+	private WalletTopUpPort walletTopUpPort;
 	private PaymentProcessingService service;
 
 	@BeforeEach
 	void setUp() {
 		jdbc = mock(JdbcTemplate.class);
 		walletPort = mock(WalletPort.class);
+		walletTopUpPort = mock(WalletTopUpPort.class);
 		PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
 		when(transactionManager.getTransaction(any(TransactionDefinition.class)))
 				.thenReturn(new SimpleTransactionStatus());
@@ -53,6 +55,7 @@ class PaymentProcessingServiceTest {
 				mock(PaymentQuoteRepository.class),
 				walletPort,
 				mock(AgentCashTransferPort.class),
+				walletTopUpPort,
 				mock(BillerCatalogPort.class),
 				mock(BillerGatewayFactory.class),
 				mock(PaymentSubmissionCoordinator.class),
@@ -66,10 +69,14 @@ class PaymentProcessingServiceTest {
 	}
 
 	@Test
-	void cardTopUpIsDisabledUntilARealPaymentProviderConfirmsTheCharge() {
-		assertThrows(CardTopUpUnavailableException.class,
-				() -> service.topUpByCard("customer-1", "4111111111111111", new BigDecimal("100.00")));
+	void cardTopUpDelegatesToWalletWithAnIdempotencyKey() {
+		UUID accountId = UUID.randomUUID();
+		service.topUpByCard(accountId.toString(), "SIMULATED_APPROVED",
+				new BigDecimal("100.00"), "TOPUP-1");
 
+		verify(walletTopUpPort).topUp(accountId,
+				com.paylink.contracts.common.Money.of(new BigDecimal("100.00")),
+				"SIMULATED_APPROVED", "TOPUP-1");
 		verifyNoInteractions(jdbc);
 	}
 

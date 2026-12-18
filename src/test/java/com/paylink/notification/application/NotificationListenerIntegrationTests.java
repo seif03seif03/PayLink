@@ -23,6 +23,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.paylink.PaylinkTestPorts;
 import com.paylink.contracts.common.Money;
 import com.paylink.contracts.notification.NotificationChannel;
+import com.paylink.contracts.notification.NotificationRequestedEvent;
 import com.paylink.contracts.payment.PaymentOutcomeEvent;
 import com.paylink.contracts.payment.PaymentStatus;
 
@@ -60,14 +61,36 @@ class NotificationListenerIntegrationTests {
 	void rollbackAndUnknownDoNotSend() throws Exception {
 		var rolledBack = event(PaymentStatus.COMPLETED, UUID.randomUUID());
 		var unknown = event(PaymentStatus.UNKNOWN, UUID.randomUUID());
+		var rolledBackAccountNotice = new NotificationRequestedEvent(UUID.randomUUID(),
+				UUID.randomUUID(), "ACCOUNT_VERIFICATION_REJECTED", "Rejected", Instant.now());
 		transactions.executeWithoutResult(tx -> {
 			publisher.publishEvent(rolledBack);
+			publisher.publishEvent(rolledBackAccountNotice);
 			tx.setRollbackOnly();
 		});
 		transactions.executeWithoutResult(tx -> publisher.publishEvent(unknown));
 		drain();
 		assertTrue(store.findByEventId(rolledBack.eventId()).isEmpty());
+		assertTrue(store.findByEventId(rolledBackAccountNotice.eventId()).isEmpty());
 		assertTrue(store.findByEventId(unknown.eventId()).isEmpty());
+	}
+
+	@Test
+	void committedAccountDecisionQueuesAndDeliversItsCustomerMessage() throws Exception {
+		var event = new NotificationRequestedEvent(UUID.randomUUID(), UUID.randomUUID(),
+				"ACCOUNT_VERIFICATION_REJECTED", "Your verification request was rejected.",
+				Instant.now());
+
+		transactions.executeWithoutResult(tx -> {
+			publisher.publishEvent(event);
+			assertTrue(store.findByEventId(event.eventId()).isEmpty());
+		});
+		drain();
+
+		var rows = store.findByEventId(event.eventId());
+		assertTrue(rows.stream().anyMatch(row -> row.channel() == NotificationChannel.SMS
+				&& row.status() == NotificationDeliveryStatus.DELIVERED
+				&& row.message().contains("verification request was rejected")));
 	}
 
 	@Test

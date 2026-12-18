@@ -92,8 +92,10 @@ public class PaymentInitiationService {
 		if (!limit.permitted()) {
 			return rejected(paymentId, limit.rejectionReason());
 		}
+		queue.prepare(paymentId, quote);
 		PaymentFundingDecision funding = paymentFundingService.hold(funds);
 		if (!funding.held()) {
+			queue.discard(paymentId);
 			return rejected(paymentId, funding.rejectionReason());
 		}
 		var result = fundsHeld(paymentId);

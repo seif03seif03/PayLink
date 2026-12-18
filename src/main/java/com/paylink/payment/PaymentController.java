@@ -25,8 +25,10 @@ public class PaymentController {
 
 	@PostMapping("/wallet/card-topups")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
-	public void topUpByCard(@AuthenticationPrincipal Jwt jwt, @RequestBody CardTopUpRequest request) {
-		paymentService.topUpByCard(requireOwner(jwt), request.cardNumber(), request.amount());
+	public void topUpByCard(@AuthenticationPrincipal Jwt jwt,
+			@RequestHeader("Idempotency-Key") String operationId,
+			@RequestBody CardTopUpRequest request) {
+		paymentService.topUpByCard(requireOwner(jwt), request.paymentToken(), request.amount(), operationId);
 	}
 
 	@PostMapping("/wallet/agent-cash")
@@ -45,7 +47,7 @@ public class PaymentController {
 		return jwt.getSubject();
 	}
 
-	public record CardTopUpRequest(String cardNumber, BigDecimal amount) {
+	public record CardTopUpRequest(String paymentToken, BigDecimal amount) {
 	}
 
 	public record AgentCashRequest(String customerId, BigDecimal amount) {

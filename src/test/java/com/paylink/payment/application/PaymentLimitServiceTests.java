@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import com.paylink.contracts.account.AccountPort;
 import com.paylink.contracts.account.AccountSnapshot;
 import com.paylink.contracts.account.AccountStatus;
+import com.paylink.contracts.account.AccountType;
 import com.paylink.contracts.account.VerificationLevel;
 import com.paylink.contracts.common.Money;
 import com.paylink.contracts.fee.PaymentLimitRule;
@@ -119,7 +120,7 @@ class PaymentLimitServiceTests {
 
 		Fixture(VerificationLevel level, boolean reservationAccepted) {
 			when(accounts.findRequired(ACCOUNT_ID)).thenReturn(new AccountSnapshot(ACCOUNT_ID,
-					AccountStatus.ACTIVE, level, null));
+					AccountType.CUSTOMER, AccountStatus.ACTIVE, level, null));
 			when(rules.findRequired(level, NOW)).thenReturn(new PaymentLimitRule(
 					money(level == VerificationLevel.BASIC ? "5000.00" : "30000.00"),
 					money("5.00"), money("10000.00")));

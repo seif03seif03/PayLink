@@ -13,6 +13,12 @@ import com.paylink.audit.application.AuditRecordFinder;
 import com.paylink.audit.application.AuditRecordQuery;
 import com.paylink.audit.application.AuditRecordWriter;
 import com.paylink.contracts.common.Money;
+import com.paylink.contracts.ledger.LedgerBucket;
+import com.paylink.contracts.ledger.LedgerEntryPosting;
+import com.paylink.contracts.ledger.LedgerEntryType;
+import com.paylink.contracts.ledger.LedgerPort;
+import com.paylink.contracts.ledger.LedgerPostingCommand;
+import java.util.List;
 import com.paylink.contracts.wallet.HoldFundsCommand;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,21 +34,25 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 @Import(PaylinkTestPorts.class)
 class WalletAuditIntegrationTests {
 	@Autowired private PaymentWalletAdapter wallet;
+	@Autowired private WalletProvisioningAdapter provisioning;
+	@Autowired private LedgerPort ledger;
 	@Autowired private JdbcTemplate jdbc;
 	@Autowired private AuditRecordFinder finder;
 	@MockitoSpyBean private AuditRecordWriter audit;
 
 	@Test
-	void holdAndReplayWriteExactlyOneAuditRecordPerLedgerEntry() {
+	void holdAndReplayWriteOneAuditRecordForTheLedgerOperation() {
 		var ids = seed();
 		var hold = new HoldFundsCommand(ids.owner(), ids.payment(), Money.of(new BigDecimal("11.00")),
 				"hold:" + ids.payment());
 		wallet.hold(hold);
 		wallet.hold(hold);
 		var entries = finder.find(new AuditRecordQuery(null, null, null, ids.payment()));
-		assertEquals(2, entries.size());
-		assertEquals(2, entries.stream().filter(e -> "WALLET_LEDGER_ENTRY".equals(e.action())).count());
-		assertEquals(2, entries.stream().filter(e -> ids.owner().equals(e.actorAccountId())).count());
+		assertEquals(1, entries.size());
+		assertEquals("LEDGER_POSTED", entries.getFirst().action());
+		assertEquals(ids.owner(), entries.getFirst().actorAccountId());
+		assertEquals(2, jdbc.queryForObject("select count(*) from ledger_entry where operation_id=?",
+				Integer.class, hold.operationId()));
 	}
 
 	@Test
@@ -62,13 +72,18 @@ class WalletAuditIntegrationTests {
 		UUID owner = UUID.randomUUID();
 		UUID payment = UUID.randomUUID();
 		String reference = "PL-" + payment;
-		jdbc.update("insert into payment_wallet(owner_id) values (?)", owner.toString());
+		jdbc.execute("CREATE TABLE IF NOT EXISTS wallet (wallet_id UUID PRIMARY KEY, owner_user_id UUID UNIQUE, "
+				+ "wallet_type VARCHAR(20) NOT NULL, currency CHAR(3) NOT NULL, wallet_code VARCHAR(40) UNIQUE, "
+				+ "created_at TIMESTAMP WITH TIME ZONE NOT NULL)");
+		provisioning.openWallet(owner);
+		UUID walletId = jdbc.queryForObject("select wallet_id from wallet where owner_user_id=?", UUID.class, owner);
 		jdbc.update("insert into payment_record(payment_id,payment_reference,owner_id,service_id,biller_code,"
 				+ "biller_reference,bill_amount,fee_amount,total_amount,status,created_at,updated_at) "
 				+ "values (?,?,?,?,?,?,?,?,?,'INITIATED',current_timestamp,current_timestamp)",
 				payment, reference, owner.toString(), UUID.randomUUID(), "ELECTROCO", "bill", 10, 1, 11);
-		jdbc.update("insert into payment_ledger_entry(entry_id,owner_id,bucket,amount,created_at) "
-				+ "values (?,?,'AVAILABLE',100,current_timestamp)", UUID.randomUUID(), owner.toString());
+		ledger.post(new LedgerPostingCommand(owner, null, "seed:" + owner, "Test initial balance",
+				List.of(new LedgerEntryPosting(walletId, null, LedgerBucket.AVAILABLE,
+						new BigDecimal("100.00"), LedgerEntryType.TOP_UP))));
 		return new Ids(owner, payment);
 	}
 

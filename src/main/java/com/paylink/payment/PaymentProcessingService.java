@@ -14,6 +14,7 @@ import com.paylink.contracts.wallet.AgentCashTransferPort;
 import com.paylink.contracts.wallet.HoldFundsCommand;
 import com.paylink.contracts.wallet.ReleaseFundsCommand;
 import com.paylink.contracts.wallet.WalletPort;
+import com.paylink.contracts.wallet.WalletTopUpPort;
 import com.paylink.biller.integration.resolution.PaymentResolution;
 import com.paylink.biller.integration.resolution.PaymentResolutionPort;
 import java.math.BigDecimal;
@@ -54,6 +55,7 @@ public class PaymentProcessingService implements PaymentResolutionPort {
 	private final PaymentQuoteRepository quoteRepository;
 	private final WalletPort walletPort;
 	private final AgentCashTransferPort agentCashTransferPort;
+	private final WalletTopUpPort walletTopUpPort;
 	private final BillerCatalogPort catalog;
 	private final BillerGatewayFactory gatewayFactory;
 	private final PaymentSubmissionCoordinator submissionCoordinator;
@@ -70,6 +72,7 @@ public class PaymentProcessingService implements PaymentResolutionPort {
 			PaymentQuoteRepository quoteRepository,
 			WalletPort walletPort,
 			AgentCashTransferPort agentCashTransferPort,
+			WalletTopUpPort walletTopUpPort,
 			BillerCatalogPort catalog,
 			BillerGatewayFactory gatewayFactory,
 			PaymentSubmissionCoordinator submissionCoordinator,
@@ -84,6 +87,7 @@ public class PaymentProcessingService implements PaymentResolutionPort {
 		this.quoteRepository = quoteRepository;
 		this.walletPort = walletPort;
 		this.agentCashTransferPort = agentCashTransferPort;
+		this.walletTopUpPort = walletTopUpPort;
 		this.catalog = catalog;
 		this.gatewayFactory = gatewayFactory;
 		this.submissionCoordinator = submissionCoordinator;
@@ -128,8 +132,9 @@ public class PaymentProcessingService implements PaymentResolutionPort {
 				fee, inquiry.billAmount().add(fee), expiresAt);
 	}
 
-	public void topUpByCard(String ownerId, String cardNumber, BigDecimal amount) {
-		throw new CardTopUpUnavailableException();
+	public void topUpByCard(String ownerId, String paymentToken, BigDecimal amount, String operationId) {
+		validateMoney(amount, "top-up amount");
+		walletTopUpPort.topUp(accountId(ownerId), Money.of(amount), paymentToken, operationId);
 	}
 
 	public void transferAgentCash(String agentId, String customerId, BigDecimal amount, String operationId) {

@@ -28,7 +28,7 @@ public class NotificationEntity {
 	@Column(name = "event_id", nullable = false, updatable = false)
 	private UUID eventId;
 
-	@Column(name = "payment_id", nullable = false, updatable = false)
+	@Column(name = "payment_id", updatable = false)
 	private UUID paymentId;
 
 	@Column(name = "recipient_account_id", nullable = false, updatable = false)
