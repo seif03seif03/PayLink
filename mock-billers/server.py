@@ -99,6 +99,8 @@ class Handler(BaseHTTPRequestHandler):
             biller_reference = root.findtext('BillerReference') or 'MOCK-BILL-001'
             status = payments.get(reference, {}).get('status', 'UNKNOWN')
             message = 'approved'
+            if root.tag == 'StatusQuery' and reference in payments:
+                biller_reference = payments[reference]['billerReference']
             if root.tag == 'Payment':
                 status, message = payment_outcome(xml_inputs(root))
                 payments[reference] = {'status': status, 'billerReference': biller_reference}
