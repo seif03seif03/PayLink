@@ -27,6 +27,13 @@ per biller and basic payment limits. It is safe to rerun; existing data is retai
 The mocks and default credentials are for local development only. Payment outcomes
 in the mocks are kept in memory and reset when the mock containers restart.
 
+Compose enables a PostgreSQL-backed payment event bus. Terminal payment outcomes
+are written with the settlement transaction and consumed independently by
+Notifications and Reconciliation. Administrators can inspect the event-fed
+settlement worklist at `GET /api/admin/reconciliation/events/{billerCode}`.
+See [architecture analysis](docs/architecture-analysis.md) and the
+[architecture decisions](docs/adr/) for retry and availability trade-offs.
+
 The API specification is available at `http://localhost:8080/v3/api-docs` (JSON)
 and `http://localhost:8080/v3/api-docs.yaml`, with interactive documentation at
 `http://localhost:8080/swagger-ui/index.html`. Protected operations require a JWT;

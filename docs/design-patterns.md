@@ -6,8 +6,8 @@ The review below was performed by Codex (GPT-6) on 2026-12-18 against the code
 on `codex/deliverables`. The prompts and proposed answers below were drafted by
 the same assistant during this review; they are illustrative review exercises,
 not recorded prior prompt exchanges or evidence of historical refactoring. The “before” snippets
-are the actual code examined. Each proposed change was rejected for the stated
-reason, so the final implementation is the existing code linked below. The
+are the actual code examined during that review. Each proposed change was rejected
+for the stated reason; later work can evolve the linked implementations. The
 short snippets are excerpts; follow the links for complete final code.
 
 | Pattern | Production folders | Relevant tests |
@@ -129,8 +129,9 @@ with `@EventListener` and call `dispatch(event)` synchronously.
 transaction that subsequently rolls back and would put delivery work on the
 publisher's path. The existing fallback deliberately assumes events published
 outside a transaction already describe committed outcomes; callers must honor
-that contract. Final code remains the linked listener. These are in-process
-events, not a message broker or the separate service evolution in deliverable 4.
+that contract. The linked listener now guards this path when the durable event bus
+added in deliverable 4 is enabled. Generic notification events still use this
+in-process listener.
 
 ### 5. Repository: account persistence boundary
 

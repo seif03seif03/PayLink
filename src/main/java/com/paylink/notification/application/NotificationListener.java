@@ -11,6 +11,7 @@ import java.util.function.Predicate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
@@ -33,6 +34,8 @@ public class NotificationListener {
 	private final Executor executor;
 	private final Predicate<UUID> hasPushToken;
 	private final Map<NotificationChannel, NotificationDeliveryPort> providers;
+	@Value("${paylink.event-bus.enabled:false}")
+	private boolean eventBusEnabled;
 
 	public NotificationListener(NotificationStore store, Clock clock, PendingPaymentNotifications pending,
 			@Qualifier("notificationExecutor") Executor executor,
@@ -50,9 +53,14 @@ public class NotificationListener {
 	// Publishers outside a transaction must supply an already committed outcome.
 	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
 	public void onOutcome(PaymentOutcomeEvent event) {
-		if (event.status() == PaymentStatus.COMPLETED || event.status() == PaymentStatus.FAILED) {
+		if (!eventBusEnabled && (event.status() == PaymentStatus.COMPLETED || event.status() == PaymentStatus.FAILED)) {
 			executor.execute(() -> dispatch(event));
 		}
+	}
+
+	/** Called by the durable event bus after the payment transaction commits. */
+	public void consumeOutcome(PaymentOutcomeEvent event) {
+		dispatch(event);
 	}
 
 	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
@@ -81,7 +89,9 @@ public class NotificationListener {
 	@Scheduled(fixedDelayString = "${paylink.notifications.poll-delay:PT5S}")
 	public void poll() {
 		deliverDue(clock.instant());
-		pending.claimDue(clock.instant()).forEach(this::onOutcome);
+		if (!eventBusEnabled) {
+			pending.claimDue(clock.instant()).forEach(this::onOutcome);
+		}
 	}
 
 	void deliverDue(Instant now) {
