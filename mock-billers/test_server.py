@@ -4,6 +4,7 @@ import os
 import threading
 import unittest
 import urllib.request
+import xml.etree.ElementTree as ET
 from http.server import ThreadingHTTPServer
 
 os.environ.setdefault('PROVIDER', 'electroco')
@@ -34,6 +35,20 @@ class MockBillerTests(unittest.TestCase):
             result = json.load(response)
         self.assertEqual('REFUSED', result['status'])
         self.assertIn('refus', result['message'].lower())
+
+    def test_aquaco_payment_can_be_refused(self):
+        server.PROVIDER = 'aquaco'
+        self.addCleanup(setattr, server, 'PROVIDER', 'electroco')
+        body = (b'<Payment><PaymentReference>aqua-reject</PaymentReference>'
+                b'<BillerReference>bill-2</BillerReference><Amount>350</Amount>'
+                b'<Inputs><Input name="accountNumber">REFUSE</Input></Inputs></Payment>')
+        request = urllib.request.Request(self.url + '/soap', data=body,
+                                         headers={'Authorization': 'Bearer ' + server.TOKEN,
+                                                  'Content-Type': 'text/xml'})
+        with urllib.request.urlopen(request) as response:
+            root = ET.fromstring(response.read())
+        self.assertEqual('REFUSED', root.findtext('Status'))
+        self.assertIn('refus', root.findtext('Message').lower())
 
 
 if __name__ == '__main__':
