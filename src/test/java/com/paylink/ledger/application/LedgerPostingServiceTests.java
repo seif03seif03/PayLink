@@ -23,6 +23,7 @@ import com.paylink.contracts.ledger.LedgerBucket;
 import com.paylink.contracts.ledger.LedgerEntryPosting;
 import com.paylink.contracts.ledger.LedgerEntryType;
 import com.paylink.contracts.ledger.LedgerPostingCommand;
+import com.paylink.ledger.domain.LedgerEntry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

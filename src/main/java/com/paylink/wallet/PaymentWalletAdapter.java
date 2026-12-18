@@ -129,7 +129,7 @@ public class PaymentWalletAdapter implements WalletPort, AgentCashTransferPort, 
 			return HoldResult.rejected("Insufficient available funds");
 		}
 		if (!beginOperation(command.operationId(), command.paymentId(), "HOLD", fingerprint)) {
-			return heldResult(command.operationId());
+			return heldResult(command.paymentId());
 		}
 		UUID holdId = holdId(command.paymentId() + ":hold");
 		ledger.post(new LedgerPostingCommand(command.accountId(), command.paymentId(),

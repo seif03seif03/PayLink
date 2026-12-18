@@ -50,7 +50,8 @@ class PaymentFlowIntegrationTests {
 	@Autowired PaymentQueryService queries;
 	@Autowired QuotePort quotes;
 	@Autowired JdbcTemplate db;
-	@MockitoBean(extraInterfaces = com.paylink.contracts.wallet.AgentCashTransferPort.class) WalletPort wallet;
+	@MockitoBean(extraInterfaces = {com.paylink.contracts.wallet.AgentCashTransferPort.class,
+			com.paylink.contracts.wallet.WalletTopUpPort.class}) WalletPort wallet;
 	@MockitoBean PaymentLimitRulePort rules;
 	@MockitoBean BillerCatalogPort catalog;
 	@MockitoBean BillerGatewayPort gateway;

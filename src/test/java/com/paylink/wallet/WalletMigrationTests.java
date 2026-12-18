@@ -27,6 +27,7 @@ class WalletMigrationTests {
 
 		assertEquals("V424__ledger_entry_reversals.sql", scripts.get("424"));
 		assertEquals("V425__wallets.sql", scripts.get("425"));
+		assertEquals("V426__wallet_top_up_operation.sql", scripts.get("426"));
 	}
 
 	@Test

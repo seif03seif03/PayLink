@@ -90,7 +90,9 @@ class PaymentWalletAdapterTest {
 					payment_id UUID,
 					operation_type VARCHAR(40) NOT NULL,
 					request_fingerprint VARCHAR(64) NOT NULL,
-					created_at TIMESTAMP WITH TIME ZONE NOT NULL
+					created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+					CONSTRAINT ck_wallet_operation_type CHECK (operation_type IN
+						('HOLD', 'CAPTURE', 'RELEASE', 'AGENT_CASH_TRANSFER', 'TOP_UP'))
 				)
 				""");
 		ledger = mock(LedgerPort.class);
@@ -162,10 +164,10 @@ class PaymentWalletAdapterTest {
 		org.mockito.ArgumentCaptor<com.paylink.contracts.ledger.LedgerPostingCommand> postings =
 				org.mockito.ArgumentCaptor.forClass(com.paylink.contracts.ledger.LedgerPostingCommand.class);
 		verify(ledger, org.mockito.Mockito.times(2)).post(postings.capture());
-		assertEquals(4, postings.getAllValues().getFirst().entries().size());
-		assertTrue(postings.getAllValues().getFirst().entries().stream()
+		assertEquals(4, postings.getAllValues().get(1).entries().size());
+		assertTrue(postings.getAllValues().get(1).entries().stream()
 				.anyMatch(entry -> entry.type() == LedgerEntryType.BILLER_SETTLEMENT));
-		assertEquals(first.holdId(), postings.getAllValues().getFirst().entries().getFirst().holdId());
+		assertEquals(first.holdId(), postings.getAllValues().get(1).entries().getFirst().holdId());
 	}
 
 	@Test
@@ -273,13 +275,9 @@ class PaymentWalletAdapterTest {
 		UUID agentId = UUID.randomUUID();
 		addAccount(agentId, "AGENT");
 		UUID agentWalletId = UUID.randomUUID();
-		UUID customerWalletId2 = UUID.randomUUID();
 		insertWallet(agentId, agentWalletId, "AGENT");
-		insertWallet(customerId, customerWalletId2, "CUSTOMER");
 		when(wallets.findByAccountId(agentId)).thenReturn(java.util.Optional.of(new Wallet(agentWalletId,
 				agentId, WalletType.AGENT, "EGP", Instant.now(), null)));
-		when(wallets.findByAccountId(customerId)).thenReturn(java.util.Optional.of(new Wallet(customerWalletId2,
-				customerId, WalletType.CUSTOMER, "EGP", Instant.now(), null)));
 		when(ledgerQueries.balanceOf(agentWalletId)).thenReturn(new LedgerBalance(agentWalletId,
 				Money.of(new BigDecimal("75.00")), Money.of(BigDecimal.ZERO)));
 
