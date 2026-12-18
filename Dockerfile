@@ -6,8 +6,7 @@ WORKDIR /app
 
 COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./
-RUN --mount=type=cache,target=/root/.m2 chmod +x mvnw \
-    && ./mvnw -B dependency:go-offline
+RUN chmod +x mvnw
 
 COPY src/ src/
 COPY config/ config/

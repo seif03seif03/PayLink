@@ -1,10 +1,40 @@
 services:
+  electroco:
+    build: ./mock-billers
+    environment:
+      PROVIDER: electroco
+      MOCK_TOKEN: ${ELECTROCO_API_TOKEN:-paylink-local-token}
+      MOCK_SIGNING_SECRET: ${ELECTROCO_SIGNING_SECRET:-paylink-local-signing-secret}
+
+  aquaco:
+    build: ./mock-billers
+    environment:
+      PROVIDER: aquaco
+      MOCK_TOKEN: ${AQUACO_API_TOKEN:-paylink-local-token}
+
+  topupnet:
+    build: ./mock-billers
+    environment:
+      PROVIDER: topupnet
+      MOCK_TOKEN: ${TOPUPNET_API_TOKEN:-paylink-local-token}
+
+  demo-data:
+    image: postgres:17
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:-paylink_dev_password}
+    volumes:
+      - ./mock-billers/seed.sql:/seed.sql:ro
+    command: ["psql", "-v", "ON_ERROR_STOP=1", "-h", "db", "-U", "paylink", "-d", "paylink", "-f", "/seed.sql"]
+    depends_on:
+      app:
+        condition: service_healthy
+
   db:
     image: postgres:17
     environment:
       POSTGRES_DB: paylink
       POSTGRES_USER: paylink
-      POSTGRES_PASSWORD: paylink_dev_password
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-paylink_dev_password}
     ports:
       - "5432:5432"
     volumes:
@@ -17,11 +47,34 @@ services:
 
   app:
     build: .
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/paylink
+      SPRING_DATASOURCE_USERNAME: paylink
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-paylink_dev_password}
+      PAYLINK_SECURITY_JWT_SECRET: ${PAYLINK_SECURITY_JWT_SECRET:-paylink-local-jwt-secret-at-least-32-bytes}
+      PAYLINK_BILLERS_ELECTROCO_BASE_URL: ${ELECTROCO_BASE_URL:-http://electroco:8080}
+      PAYLINK_BILLERS_ELECTROCO_API_TOKEN: ${ELECTROCO_API_TOKEN:-paylink-local-token}
+      PAYLINK_BILLERS_ELECTROCO_PROTOCOL: ${ELECTROCO_PROTOCOL:-v1}
+      PAYLINK_BILLERS_ELECTROCO_SIGNING_SECRET: ${ELECTROCO_SIGNING_SECRET:-paylink-local-signing-secret}
+      PAYLINK_BILLERS_AQUACO_BASE_URL: ${AQUACO_BASE_URL:-http://aquaco:8080}
+      PAYLINK_BILLERS_AQUACO_API_TOKEN: ${AQUACO_API_TOKEN:-paylink-local-token}
+      PAYLINK_BILLERS_TOPUPNET_BASE_URL: ${TOPUPNET_BASE_URL:-http://topupnet:8080}
+      PAYLINK_BILLERS_TOPUPNET_API_TOKEN: ${TOPUPNET_API_TOKEN:-paylink-local-token}
+      PAYLINK_BILLERS_TOPUPNET_CALLBACK_SECRET: ${TOPUPNET_CALLBACK_SECRET:-}
+      RECONCILIATION_SCHEDULE_ENABLED: ${RECONCILIATION_SCHEDULE_ENABLED:-false}
+      RECONCILIATION_DIRECTORY: ${RECONCILIATION_DIRECTORY:-./settlements}
+      BILLER_JOBS_ENABLED: ${BILLER_JOBS_ENABLED:-false}
     ports:
       - "8080:8080"
     depends_on:
       db:
         condition: service_healthy
+      electroco:
+        condition: service_started
+      aquaco:
+        condition: service_started
+      topupnet:
+        condition: service_started
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/localhost/8080 && printf \"GET /actuator/health HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]
       interval: 10s
