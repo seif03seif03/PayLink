@@ -1,7 +1,9 @@
 # PayLink final report
 
-**Project:** PayLink bill payment and wallet backend  
-**Team:** Seif Mohamed, Nada Mostafa and Ahmed Tamer  
+**Project:** PayLink bill payment and wallet backend
+
+**Team:** Seif Mohamed, Nada Mostafa and Ahmed Tamer
+
 **Verification date:** 18 December 2026
 
 ## 1. Project overview
