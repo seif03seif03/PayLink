@@ -1,0 +1,15 @@
+{
+  "measured_start_utc": "2026-12-18T04:28:48.990490+00:00",
+  "duration_seconds": 60,
+  "accepted_in_window": 3382,
+  "accepted_by_end_of_grace": 3631,
+  "errors_in_window": 0,
+  "errors_by_end_of_grace": 0,
+  "dropped_in_window": 2370,
+  "dropped_total": 2370,
+  "server_samples_in_window": 3382,
+  "server_p95_ms_in_window": 7555.5374,
+  "http_p95_ms_in_window": 10089.416742649999,
+  "accepted_per_second_min": 0,
+  "accepted_per_second_max": 137
+}

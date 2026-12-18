@@ -1,0 +1,46 @@
+services:
+  db:
+    image: postgres:17-alpine
+    cpus: 2.0
+    mem_limit: 1g
+    environment:
+      POSTGRES_DB: paylink
+      POSTGRES_USER: paylink
+      POSTGRES_PASSWORD: performance-only-password
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U paylink -d paylink"]
+      interval: 2s
+      timeout: 2s
+      retries: 60
+  mock-biller:
+    image: eclipse-temurin:25-jdk
+    cpus: 1.0
+    mem_limit: 256m
+    environment:
+      JAVA_TOOL_OPTIONS: -Xms32m -Xmx128m
+    volumes:
+      - ./MockBiller.java:/work/MockBiller.java:ro
+    command: ["java", "/work/MockBiller.java"]
+  app:
+    build:
+      context: ..
+      dockerfile: performance/Dockerfile
+    cpus: 4.0
+    mem_limit: 2g
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/paylink
+      SPRING_DATASOURCE_USERNAME: paylink
+      SPRING_DATASOURCE_PASSWORD: performance-only-password
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: 20
+      PAYLINK_SECURITY_JWT_SECRET: performance-only-secret-at-least-32-bytes
+      PAYLINK_BILLERS_ELECTROCO_BASE_URL: http://mock-biller:8081
+      PAYLINK_BILLERS_ELECTROCO_API_TOKEN: performance-mock-token
+      PAYLINK_PERFORMANCE_TIMING_ENABLED: "true"
+      JAVA_TOOL_OPTIONS: -Xms256m -Xmx1400m
+    depends_on:
+      db:
+        condition: service_healthy
+      mock-biller:
+        condition: service_started
+    ports:
+      - "127.0.0.1::8080"
