@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import jakarta.persistence.EntityManager;
+
 import com.paylink.ledger.application.LedgerPostingStore;
 import com.paylink.ledger.domain.LedgerEntry;
 import org.springframework.jdbc.core.ConnectionCallback;
@@ -17,12 +19,14 @@ class JpaLedgerPostingStore implements LedgerPostingStore {
 	private final LedgerPostingOperationRepository operationRepository;
 	private final LedgerEntryRepository entryRepository;
 	private final JdbcTemplate jdbc;
+	private final EntityManager entityManager;
 
 	JpaLedgerPostingStore(LedgerPostingOperationRepository operationRepository,
-			LedgerEntryRepository entryRepository, JdbcTemplate jdbc) {
+			LedgerEntryRepository entryRepository, JdbcTemplate jdbc, EntityManager entityManager) {
 		this.operationRepository = operationRepository;
 		this.entryRepository = entryRepository;
 		this.jdbc = jdbc;
+		this.entityManager = entityManager;
 	}
 
 	@Override
@@ -72,12 +76,14 @@ class JpaLedgerPostingStore implements LedgerPostingStore {
 	@Override
 	public void appendOperation(String operationId, String fingerprint, UUID actorAccountId,
 			UUID paymentId, String reason, Instant occurredAt) {
-		operationRepository.saveAndFlush(new LedgerPostingOperationEntity(operationId,
+		entityManager.persist(new LedgerPostingOperationEntity(operationId,
 				fingerprint, actorAccountId, paymentId, reason, occurredAt));
+		entityManager.flush();
 	}
 
 	@Override
 	public void appendEntries(List<LedgerEntry> entries) {
-		entryRepository.saveAllAndFlush(entries.stream().map(LedgerEntryEntity::from).toList());
+		entries.stream().map(LedgerEntryEntity::from).forEach(entityManager::persist);
+		entityManager.flush();
 	}
 }

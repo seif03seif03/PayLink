@@ -165,6 +165,21 @@ class PaymentExecutionTests {
 	}
 
 	@Test
+	void interruptedSubmissionClaimIsNotResubmittedAndKeepsFundsHeld() {
+		new TransactionTemplate(manager).executeWithoutResult(tx -> {
+			var job = store.lock(ref);
+			store.transition(job.id(), PaymentStatus.FUNDS_HELD, PaymentStatus.SENT_TO_BILLER,
+					"Submission claimed");
+			store.schedule(job.id(), start.plusSeconds(10));
+		});
+		when(clock.instant()).thenReturn(start.plusSeconds(10));
+		service.process(ref);
+		assertEquals(PaymentStatus.UNKNOWN, store.findById(id).orElseThrow().status());
+		verify(gateway, never()).submit(any());
+		verify(funding, never()).applyDefinitiveOutcome(any(), any(), any());
+	}
+
+	@Test
 	void pendingWithoutCallbackTimesOutThenStatusQueryCompletes() {
 		when(gateway.submit(any())).thenReturn(new ProviderOutcome(ProviderOutcomeType.PENDING, "p", null));
 		when(gateway.queryStatus(ref)).thenReturn(new ProviderOutcome(ProviderOutcomeType.COMPLETED, "p", null));

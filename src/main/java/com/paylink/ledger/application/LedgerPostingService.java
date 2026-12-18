@@ -1,6 +1,7 @@
 package com.paylink.ledger.application;
 
 import java.nio.charset.StandardCharsets;
+import java.math.BigDecimal;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
@@ -49,7 +50,7 @@ public class LedgerPostingService implements LedgerPort {
 			}
 			return;
 		}
-		validateReversals(entries);
+		validateMovements(entries);
 
 		store.appendOperation(command.operationId(), fingerprint, command.actorAccountId(),
 				command.paymentId(), command.reason(), occurredAt);
@@ -79,10 +80,15 @@ public class LedgerPostingService implements LedgerPort {
 		return List.copyOf(entries);
 	}
 
-	private void validateReversals(List<LedgerEntry> entries) {
+	private void validateMovements(List<LedgerEntry> entries) {
 		Set<UUID> sources = new HashSet<>();
+		BigDecimal internalTotal = BigDecimal.ZERO;
 		for (LedgerEntry reversal : entries) {
 			if (reversal.type() != LedgerEntryType.REVERSAL) {
+				if (reversal.type() != LedgerEntryType.TOP_UP
+						&& reversal.type() != LedgerEntryType.LEGACY_IMPORT) {
+					internalTotal = internalTotal.add(reversal.signedAmount());
+				}
 				continue;
 			}
 			UUID sourceId = reversal.reversalOfEntryId();
@@ -105,6 +111,12 @@ public class LedgerPostingService implements LedgerPort {
 			if (store.hasReversal(sourceId)) {
 				throw new InvalidLedgerReversalException("Source entry has already been reversed");
 			}
+			if (source.type() != LedgerEntryType.TOP_UP && source.type() != LedgerEntryType.LEGACY_IMPORT) {
+				internalTotal = internalTotal.add(reversal.signedAmount());
+			}
+		}
+		if (internalTotal.signum() != 0) {
+			throw new IllegalArgumentException("Internal ledger movements must balance to zero");
 		}
 	}
 

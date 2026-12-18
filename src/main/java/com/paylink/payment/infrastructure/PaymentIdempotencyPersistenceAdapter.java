@@ -6,6 +6,8 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 
+import jakarta.persistence.EntityManager;
+
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,13 +22,15 @@ public class PaymentIdempotencyPersistenceAdapter implements PaymentIdempotencyP
 	private final PaymentIdempotencyRepository repository;
 	private final PaymentIdempotencyLockRepository lockRepository;
 	private final Clock clock;
+	private final EntityManager entityManager;
 
 	public PaymentIdempotencyPersistenceAdapter(PaymentIdempotencyRepository repository,
-			PaymentIdempotencyLockRepository lockRepository, Clock clock) {
+			PaymentIdempotencyLockRepository lockRepository, Clock clock, EntityManager entityManager) {
 		this.repository = Objects.requireNonNull(repository, "repository must not be null");
 		this.lockRepository = Objects.requireNonNull(lockRepository,
 				"lockRepository must not be null");
 		this.clock = Objects.requireNonNull(clock, "clock must not be null");
+		this.entityManager = Objects.requireNonNull(entityManager, "entityManager must not be null");
 	}
 
 	@Override
@@ -46,8 +50,9 @@ public class PaymentIdempotencyPersistenceAdapter implements PaymentIdempotencyP
 		}
 		PaymentInitiationResult result = Objects.requireNonNull(firstRequest.get(),
 				"firstRequest returned no result");
-		repository.saveAndFlush(new PaymentIdempotencyEntity(accountId, idempotencyKey,
+		entityManager.persist(new PaymentIdempotencyEntity(accountId, idempotencyKey,
 				requestFingerprint, result, clock.instant()));
+		entityManager.flush();
 		return PaymentIdempotencyResolution.result(result);
 	}
 }

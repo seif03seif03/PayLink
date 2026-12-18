@@ -31,8 +31,13 @@ class LedgerQueryAdapter implements LedgerQueryPort {
 	@Transactional(readOnly = true)
 	public LedgerBalance balanceOf(UUID walletId) {
 		Objects.requireNonNull(walletId, "walletId must not be null");
-		return new LedgerBalance(walletId,
-				Money.of(balance(walletId, "AVAILABLE")), Money.of(balance(walletId, "HELD")));
+		return jdbc.queryForObject("""
+				SELECT COALESCE(SUM(CASE WHEN bucket = 'AVAILABLE' THEN signed_amount ELSE 0 END), 0),
+				       COALESCE(SUM(CASE WHEN bucket = 'HELD' THEN signed_amount ELSE 0 END), 0)
+				FROM ledger_entry WHERE wallet_id = ?
+				""", (row, number) -> new LedgerBalance(walletId,
+						Money.of(nonNegative(row.getBigDecimal(1), walletId, "AVAILABLE")),
+						Money.of(nonNegative(row.getBigDecimal(2), walletId, "HELD"))), walletId);
 	}
 
 	@Override
@@ -68,11 +73,7 @@ class LedgerQueryAdapter implements LedgerQueryPort {
 		return new LedgerEntryPage(entries, query.page(), query.size(), result.getTotalElements());
 	}
 
-	private BigDecimal balance(UUID walletId, String bucket) {
-		BigDecimal balance = jdbc.queryForObject("""
-				SELECT COALESCE(SUM(signed_amount), 0) FROM ledger_entry
-				WHERE wallet_id = ? AND bucket = ?
-				""", BigDecimal.class, walletId, bucket);
+	private BigDecimal nonNegative(BigDecimal balance, UUID walletId, String bucket) {
 		if (balance == null) {
 			return BigDecimal.ZERO;
 		}

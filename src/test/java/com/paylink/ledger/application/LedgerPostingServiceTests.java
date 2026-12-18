@@ -49,6 +49,42 @@ class LedgerPostingServiceTests {
 	}
 
 	@Test
+	void rejectsUnbalancedInternalMovementsEvenWhenExternalTopUpIsPresent() {
+		UUID wallet = UUID.randomUUID();
+		var command = new LedgerPostingCommand(null, null, "unbalanced", "Invalid transfer",
+				List.of(new LedgerEntryPosting(wallet, null, LedgerBucket.AVAILABLE,
+						new BigDecimal("10.00"), LedgerEntryType.TOP_UP),
+						new LedgerEntryPosting(wallet, null, LedgerBucket.AVAILABLE,
+								new BigDecimal("-10.00"), LedgerEntryType.AGENT_CASH_TRANSFER)));
+		assertThrows(IllegalArgumentException.class, () -> service.post(command));
+		verify(store, never()).appendEntries(any());
+		verifyNoInteractions(auditPort);
+	}
+
+	@Test
+	void acceptsBalancedInternalMovement() {
+		var command = new LedgerPostingCommand(null, null, "balanced", "Transfer",
+				List.of(new LedgerEntryPosting(UUID.randomUUID(), null, LedgerBucket.AVAILABLE,
+						new BigDecimal("-10.00"), LedgerEntryType.AGENT_CASH_TRANSFER),
+						new LedgerEntryPosting(UUID.randomUUID(), null, LedgerBucket.AVAILABLE,
+								new BigDecimal("10.00"), LedgerEntryType.AGENT_CASH_TRANSFER)));
+		service.post(command);
+		verify(store).appendEntries(any());
+	}
+
+	@Test
+	void rejectsReversalOfOnlyOneSideOfAnInternalTransfer() {
+		UUID sourceId = UUID.randomUUID();
+		UUID wallet = UUID.randomUUID();
+		var source = new LedgerEntry(sourceId, wallet, null, null, LedgerBucket.AVAILABLE,
+				new BigDecimal("-10.00"), LedgerEntryType.AGENT_CASH_TRANSFER, NOW, "transfer");
+		when(store.findEntryById(sourceId)).thenReturn(Optional.of(source));
+		var reversal = reversalCommand(sourceId, wallet, new BigDecimal("10.00"));
+		assertThrows(IllegalArgumentException.class, () -> service.post(reversal));
+		verify(store, never()).appendEntries(any());
+	}
+
+	@Test
 	void appendsAnAtomicPostingAndAuditsItsOperation() {
 		LedgerPostingCommand command = command("operation-success", new BigDecimal("-25.00"));
 

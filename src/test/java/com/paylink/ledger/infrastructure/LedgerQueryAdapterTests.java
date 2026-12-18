@@ -81,6 +81,15 @@ class LedgerQueryAdapterTests {
 	}
 
 	@Test
+	void rejectsANegativeHeldBucketEvenWhenAvailableIsPositive() {
+		UUID walletId = UUID.randomUUID();
+		entry(walletId, LedgerBucket.AVAILABLE, "10.00", LedgerEntryType.TOP_UP, "fund", 1);
+		entry(walletId, LedgerBucket.HELD, "-1.00", LedgerEntryType.CAPTURE, "bad-held", 2);
+		entityManager.flush();
+		assertThrows(IllegalStateException.class, () -> ledgerQueryPort.balanceOf(walletId));
+	}
+
+	@Test
 	void pagesNewestEntriesInStableTimestampAndIdOrder() {
 		UUID walletId = UUID.randomUUID();
 		UUID first = UUID.fromString("00000000-0000-0000-0000-000000000001");
