@@ -26,6 +26,9 @@ import com.paylink.contracts.ledger.LedgerPort;
 import com.paylink.contracts.ledger.LedgerPostingCommand;
 import com.paylink.contracts.payment.DailyPaymentLimitPort;
 import com.paylink.contracts.payment.PaymentStatus;
+import com.paylink.contracts.payment.PaymentResolution;
+import com.paylink.contracts.payment.ResolutionSource;
+import com.paylink.contracts.biller.ProviderOutcomeType;
 import com.paylink.contracts.payment.QuotePort;
 import com.paylink.contracts.payment.QuoteSnapshot;
 import com.paylink.contracts.wallet.WalletProvisioningPort;
@@ -58,6 +61,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import com.paylink.payment.infrastructure.PaymentExecutionStore;
 
 /** PostgreSQL financial scenarios using the real wallet, ledger and HTTP biller adapter. */
 @EnabledIfEnvironmentVariable(named = "PAYLINK_HARD_CASES_DB_URL", matches = ".+")
@@ -76,6 +82,8 @@ class PostgresFinancialHardCasesTests {
 
 	@Autowired PaymentInitiationService initiation;
 	@Autowired PaymentExecutionService execution;
+	@Autowired PaymentExecutionStore executionStore;
+	@Autowired PlatformTransactionManager transactionManager;
 	@Autowired PaymentQueryService queries;
 	@Autowired QuotePort quotes;
 	@Autowired WalletProvisioningPort provisioning;
@@ -168,6 +176,31 @@ class PostgresFinancialHardCasesTests {
 				.thenReturn(new BillerServiceDefinition(service, "TOPUPNET", "POWER", true, null, null, List.of()));
 		when(catalog.findActiveService("NEWCO", "POWER"))
 				.thenReturn(new BillerServiceDefinition(service, "NEWCO", "POWER", true, null, null, List.of()));
+	}
+
+	@Test
+	void interruptedClaimKeepsRealHoldAndLateEvidenceCapturesOnce() {
+		seed("11.00");
+		var result = initiation.initiate(command());
+		new TransactionTemplate(transactionManager).executeWithoutResult(tx -> {
+			executionStore.lock(result.paymentReference());
+			executionStore.transition(result.paymentId(), PaymentStatus.FUNDS_HELD,
+					PaymentStatus.SENT_TO_BILLER, "Submission claimed");
+			executionStore.schedule(result.paymentId(), Instant.now().minusSeconds(1));
+		});
+		execution.process(result.paymentReference());
+		assertEquals(PaymentStatus.UNKNOWN, queries.findById(result.paymentId()).orElseThrow().status());
+		assertEquals(new BigDecimal("11.00"), wallets.balanceOf(account).held().amount());
+		assertEquals(0, REQUESTS.get());
+		var evidence = new PaymentResolution(result.paymentReference(), "recovery:" + result.paymentId(),
+				ResolutionSource.RECONCILIATION, ProviderOutcomeType.COMPLETED, "provider-ref", null, Instant.now());
+		execution.resolve(evidence);
+		execution.resolve(evidence);
+		assertEquals(PaymentStatus.COMPLETED, queries.findById(result.paymentId()).orElseThrow().status());
+		assertEquals(new BigDecimal("0.00"), wallets.balanceOf(account).held().amount());
+		assertEquals(1, db.queryForObject("select count(*) from ledger_entry where payment_id=? "
+				+ "and entry_type='CAPTURE'", Integer.class, result.paymentId()));
+		assertEquals(0, REQUESTS.get());
 	}
 
 	@Test

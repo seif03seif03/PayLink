@@ -13,6 +13,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 
 import com.paylink.contracts.catalog.BillerCatalogPort;
+import com.paylink.contracts.catalog.ServiceUnavailableException;
 import com.paylink.contracts.common.Money;
 import com.paylink.contracts.fraud.FraudCheckPort;
 import com.paylink.contracts.fraud.FraudCheckRequest;
@@ -82,7 +83,12 @@ public class PaymentInitiationService {
 		if (quote.providerInquiryReference() == null || quote.providerInquiryReference().isBlank()) {
 			return rejected(paymentId, "QUOTE_REQUIRES_NEW_INQUIRY");
 		}
-		var service = catalog.findActiveService(quote.billerCode(), quote.serviceCode());
+		com.paylink.contracts.catalog.BillerServiceDefinition service;
+		try {
+			service = catalog.findActiveService(quote.billerCode(), quote.serviceCode());
+		} catch (ServiceUnavailableException unavailable) {
+			return rejected(paymentId, "SERVICE_UNAVAILABLE");
+		}
 		if (service == null || !service.active() || !quote.serviceId().equals(service.serviceId())
 				|| !quote.billerCode().equals(service.billerCode()) || !quote.serviceCode().equals(service.serviceCode())) {
 			return rejected(paymentId, "SERVICE_UNAVAILABLE");

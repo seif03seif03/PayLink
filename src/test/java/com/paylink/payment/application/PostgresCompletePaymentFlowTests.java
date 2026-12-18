@@ -1,12 +1,10 @@
 package com.paylink.payment.application;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.paylink.account.application.AccountRegistrationService;
 import com.paylink.account.application.RegisterCustomerCommand;
-import com.paylink.catalog.application.CatalogNotFoundException;
 import com.paylink.contracts.common.Money;
 import com.paylink.contracts.payment.PaymentStatus;
 import com.paylink.contracts.wallet.WalletQueryPort;
@@ -119,20 +117,23 @@ class PostgresCompletePaymentFlowTests {
 		assertEquals("COMMITTED", db.queryForObject("select status from daily_payment_limit_reservation "
 				+ "where operation_id=?", String.class, result.paymentId().toString()));
 
-		// If a service is disabled after inquiry, the attempt must roll back without consuming the quote.
+		// A disabled service is an idempotent rejection that still counts toward fraud velocity.
 		var secondQuote = inquiries.inquire(new InquiryCommand(account, null, "ELECTROCO", serviceCode, inputs));
 		var secondCommand = new PaymentInitiationCommand(account, null, secondQuote.quoteId(),
 				"ELECTROCO", serviceCode, inputs, "disabled:" + account);
 		int attemptsBefore = db.queryForObject("select count(*) from payment_attempt where account_id=?",
 				Integer.class, account);
 		db.update("update biller_service set active=false where id=?", service);
-		assertThrows(CatalogNotFoundException.class, () -> initiation.initiate(secondCommand));
-		assertEquals(attemptsBefore, db.queryForObject("select count(*) from payment_attempt where account_id=?",
+		var rejected = initiation.initiate(secondCommand);
+		assertEquals(PaymentStatus.REJECTED, rejected.status());
+		assertEquals("SERVICE_UNAVAILABLE", rejected.rejectionReason());
+		assertEquals(rejected, initiation.initiate(secondCommand));
+		assertEquals(attemptsBefore + 1, db.queryForObject("select count(*) from payment_attempt where account_id=?",
 				Integer.class, account));
-		assertEquals(0, db.queryForObject("select count(*) from quote_snapshot where quote_id=? "
+		assertEquals(1, db.queryForObject("select count(*) from quote_snapshot where quote_id=? "
 				+ "and consumed_by_payment_id is not null", Integer.class, secondQuote.quoteId()));
 		assertEquals(new BigDecimal("9.00"), wallets.balanceOf(account).available().amount());
 		db.update("update biller_service set active=true where id=?", service);
-		assertEquals(PaymentStatus.REJECTED, initiation.initiate(secondCommand).status());
+		assertEquals(rejected, initiation.initiate(secondCommand));
 	}
 }
