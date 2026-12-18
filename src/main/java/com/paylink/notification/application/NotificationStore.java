@@ -7,6 +7,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 import com.paylink.contracts.notification.NotificationChannel;
+import com.paylink.contracts.notification.NotificationRequestedEvent;
 import com.paylink.contracts.payment.PaymentOutcomeEvent;
 
 /** Durable boundary for creating and recording payment-outcome notifications. */
@@ -16,6 +17,9 @@ public interface NotificationStore {
 	}
 
 	List<StoredNotification> createForOutcome(PaymentOutcomeEvent event, Set<NotificationChannel> channels);
+
+	List<StoredNotification> createForMessage(NotificationRequestedEvent event,
+			Set<NotificationChannel> channels);
 
 	List<StoredNotification> findByEventId(UUID eventId);
 

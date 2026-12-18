@@ -23,6 +23,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.paylink.PaylinkTestPorts;
 import com.paylink.contracts.common.Money;
 import com.paylink.contracts.notification.NotificationChannel;
+import com.paylink.contracts.notification.NotificationRequestedEvent;
 import com.paylink.contracts.payment.PaymentOutcomeEvent;
 import com.paylink.contracts.payment.PaymentStatus;
 
@@ -97,6 +98,21 @@ class NotificationPersistenceIntegrationTests {
 
 		assertTrue(duplicate.isEmpty());
 		assertEquals(2, notificationStore.findByEventId(event.eventId()).size());
+	}
+
+	@Test
+	void queuesAndDeduplicatesAccountNotificationMessages() {
+		var event = new NotificationRequestedEvent(UUID.randomUUID(), UUID.randomUUID(),
+				"ACCOUNT_VERIFICATION_REJECTED", "Your verification request was rejected.",
+				Instant.parse("2026-12-16T09:00:00Z"));
+
+		var first = notificationStore.createForMessage(event, java.util.Set.of(NotificationChannel.SMS));
+		var duplicate = notificationStore.createForMessage(event, java.util.Set.of(NotificationChannel.SMS));
+
+		assertEquals(1, first.size());
+		assertEquals("Your verification request was rejected.", first.getFirst().message());
+		assertEquals(event.recipientAccountId(), first.getFirst().recipientAccountId());
+		assertTrue(duplicate.isEmpty());
 	}
 
 	@Test

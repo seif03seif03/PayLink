@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.paylink.contracts.notification.NotificationChannel;
+import com.paylink.contracts.notification.NotificationRequestedEvent;
 import com.paylink.contracts.payment.PaymentOutcomeEvent;
 import com.paylink.contracts.payment.PaymentStatus;
 import com.paylink.notification.application.NotificationAttempt;
@@ -63,6 +64,44 @@ public class NotificationPersistenceAdapter implements NotificationStore {
 			}
 			throw conflict;
 		}
+	}
+
+	@Override
+	public List<StoredNotification> createForMessage(NotificationRequestedEvent event,
+			Set<NotificationChannel> channels) {
+		if (event == null || event.eventId() == null || event.recipientAccountId() == null
+				|| event.templateCode() == null || event.templateCode().isBlank()
+				|| event.message() == null || event.message().isBlank() || event.occurredAt() == null) {
+			throw new IllegalArgumentException("notification event fields must be present");
+		}
+		if (event.templateCode().length() > 100
+				|| event.message().length() > NotificationEntity.MAX_MESSAGE_LENGTH) {
+			throw new IllegalArgumentException("notification event fields exceed storage limits");
+		}
+		if (channels == null || channels.isEmpty()) {
+			throw new IllegalArgumentException("at least one notification channel is required");
+		}
+		try {
+			return creation.execute(tx -> insertMessage(event, EnumSet.copyOf(channels)));
+		} catch (DataIntegrityViolationException conflict) {
+			if (!notificationRepository.findAllByEventIdOrderByChannel(event.eventId()).isEmpty()) {
+				return List.of();
+			}
+			throw conflict;
+		}
+	}
+
+	private List<StoredNotification> insertMessage(NotificationRequestedEvent event,
+			Set<NotificationChannel> channels) {
+		if (!notificationRepository.findAllByEventIdOrderByChannel(event.eventId()).isEmpty()) {
+			return List.of();
+		}
+		for (NotificationChannel channel : channels) {
+			notificationRepository.save(new NotificationEntity(event.eventId(), null,
+					event.recipientAccountId(), channel, event.templateCode(), event.message(),
+					event.occurredAt()));
+		}
+		return findByEventId(event.eventId());
 	}
 
 	private List<StoredNotification> insert(PaymentOutcomeEvent event, Set<NotificationChannel> channels) {

@@ -6,12 +6,19 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
 import com.paylink.contracts.common.Money;
+import com.paylink.contracts.ledger.LedgerBucket;
+import com.paylink.contracts.ledger.LedgerEntryPosting;
+import com.paylink.contracts.ledger.LedgerEntryType;
+import com.paylink.contracts.ledger.LedgerPort;
+import com.paylink.contracts.ledger.LedgerPostingCommand;
+import com.paylink.contracts.ledger.LedgerQueryPort;
 import com.paylink.contracts.wallet.AgentCashTransferPort;
 import com.paylink.contracts.wallet.CaptureFundsCommand;
 import com.paylink.contracts.wallet.HoldFundsCommand;
@@ -19,22 +26,39 @@ import com.paylink.contracts.wallet.HoldResult;
 import com.paylink.contracts.wallet.ReleaseFundsCommand;
 import com.paylink.contracts.wallet.WalletBalance;
 import com.paylink.contracts.wallet.WalletPort;
-import org.springframework.jdbc.core.JdbcTemplate;
+import com.paylink.contracts.wallet.WalletQueryPort;
+import com.paylink.wallet.application.WalletDirectory;
+import com.paylink.wallet.application.WalletNotFoundException;
+import com.paylink.wallet.domain.Wallet;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.ConnectionCallback;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 @Transactional
 public class PaymentWalletAdapter implements WalletPort, AgentCashTransferPort {
-
 	private final JdbcTemplate jdbc;
 	private final Clock clock;
+	private final WalletProvisioningAdapter walletProvisioner;
+	private final WalletDirectory wallets;
+	private final WalletQueryPort walletQueries;
+	private final LedgerQueryPort ledgerQueries;
+	private final LedgerPort ledger;
 	private final boolean h2;
 
-	public PaymentWalletAdapter(JdbcTemplate jdbc, Clock clock) {
+	@Autowired
+	public PaymentWalletAdapter(JdbcTemplate jdbc, Clock clock,
+			WalletProvisioningAdapter walletProvisioner, WalletDirectory wallets,
+			WalletQueryPort walletQueries, LedgerQueryPort ledgerQueries, LedgerPort ledger) {
 		this.jdbc = jdbc;
 		this.clock = clock;
+		this.walletProvisioner = walletProvisioner;
+		this.wallets = wallets;
+		this.walletQueries = walletQueries;
+		this.ledgerQueries = ledgerQueries;
+		this.ledger = ledger;
 		this.h2 = Boolean.TRUE.equals(jdbc.execute((ConnectionCallback<Boolean>) connection ->
 				"H2".equalsIgnoreCase(connection.getMetaData().getDatabaseProductName())));
 	}
@@ -42,49 +66,47 @@ public class PaymentWalletAdapter implements WalletPort, AgentCashTransferPort {
 	@Override
 	@Transactional(readOnly = true)
 	public WalletBalance balanceOf(UUID accountId) {
-		Objects.requireNonNull(accountId, "accountId must not be null");
-		String ownerId = accountId.toString();
-		return new WalletBalance(
-				accountId,
-				Money.of(balance(ownerId, "AVAILABLE")),
-				Money.of(balance(ownerId, "HELD")));
+		return walletQueries.balanceOf(accountId);
 	}
 
 	@Override
 	public HoldResult hold(HoldFundsCommand command) {
 		Objects.requireNonNull(command, "command must not be null");
-		requireOperationId(command.operationId());
 		validateMoney(command.amount(), "hold amount", false);
 		PaymentData payment = payment(command.paymentId());
-		String accountId = command.accountId().toString();
-		if (!payment.ownerId().equals(accountId)) {
+		if (!payment.ownerAccountId().equals(command.accountId())) {
 			throw new IllegalArgumentException("Payment does not belong to the requested wallet");
 		}
-		String fingerprint = fingerprint("HOLD", accountId, command.amount().amount().toPlainString());
+		Wallet wallet = wallet(command.accountId());
+		String fingerprint = fingerprint("HOLD", wallet.id().toString(),
+				command.amount().amount().toPlainString());
 		if (operationApplied(command.operationId(), command.paymentId(), "HOLD", fingerprint)) {
-			return heldResult(command.operationId());
+			return heldResult(command.paymentId());
 		}
-		lockWallets(List.of(accountId));
+		lockWallets(List.of(wallet));
 		if (operationApplied(command.operationId(), command.paymentId(), "HOLD", fingerprint)) {
-			return heldResult(command.operationId());
+			return heldResult(command.paymentId());
 		}
-		if (balance(accountId, "AVAILABLE").compareTo(command.amount().amount()) < 0) {
+		if (ledgerQueries.balanceOf(wallet.id()).available().amount()
+				.compareTo(command.amount().amount()) < 0) {
 			return HoldResult.rejected("Insufficient available funds");
 		}
 		if (!beginOperation(command.operationId(), command.paymentId(), "HOLD", fingerprint)) {
 			return heldResult(command.operationId());
 		}
-		writeLedger(accountId, payment.paymentReference(), "AVAILABLE", command.amount().amount().negate(),
-				command.operationId());
-		writeLedger(accountId, payment.paymentReference(), "HELD", command.amount().amount(),
-				command.operationId());
-		return heldResult(command.operationId());
+		UUID holdId = holdId(command.paymentId() + ":hold");
+		ledger.post(new LedgerPostingCommand(command.accountId(), command.paymentId(),
+				command.operationId(), "Payment funds held", List.of(
+						posting(wallet.id(), holdId, LedgerBucket.AVAILABLE,
+								command.amount().amount().negate(), LedgerEntryType.HOLD),
+						posting(wallet.id(), holdId, LedgerBucket.HELD,
+								command.amount().amount(), LedgerEntryType.HOLD))));
+		return heldResult(command.paymentId());
 	}
 
 	@Override
 	public void capture(CaptureFundsCommand command) {
 		Objects.requireNonNull(command, "command must not be null");
-		requireOperationId(command.operationId());
 		validateMoney(command.billAmount(), "bill amount", false);
 		validateMoney(command.feeAmount(), "fee amount", true);
 		Money commission = command.agentCommission() == null
@@ -98,99 +120,123 @@ public class PaymentWalletAdapter implements WalletPort, AgentCashTransferPort {
 		if (payment.totalAmount().compareTo(captureTotal) != 0) {
 			throw new IllegalArgumentException("captured bill and fee must equal the held quote total");
 		}
+		BigDecimal retainedFee = command.feeAmount().amount().subtract(commission.amount());
 		String fingerprint = fingerprint("CAPTURE", command.billAmount().amount().toPlainString(),
-				command.feeAmount().amount().toPlainString(),
-				commission.amount().toPlainString(), String.valueOf(command.agentAccountId()));
+				command.feeAmount().amount().toPlainString(), commission.amount().toPlainString(),
+				String.valueOf(command.agentAccountId()));
 		if (operationApplied(command.operationId(), command.paymentId(), "CAPTURE", fingerprint)) {
 			return;
 		}
-		String ownerId = payment.ownerId();
+		Wallet payer = wallet(payment.ownerAccountId());
+		List<Wallet> locked = new ArrayList<>();
+		locked.add(payer);
+		Wallet agent = null;
 		if (command.agentAccountId() != null && commission.amount().signum() > 0) {
-			ensureWallet(command.agentAccountId().toString());
-			lockWallets(List.of(ownerId, command.agentAccountId().toString()));
-		} else {
-			lockWallets(List.of(ownerId));
+			walletProvisioner.openWallet(command.agentAccountId());
+			agent = wallet(command.agentAccountId());
+			locked.add(agent);
 		}
+		Wallet billerClearing = walletProvisioner.openSystemWallet("BILLER_CLEARING");
+		Wallet revenue = retainedFee.signum() > 0
+				? walletProvisioner.openSystemWallet("PAYLINK_REVENUE") : null;
+		locked.add(billerClearing);
+		if (revenue != null) {
+			locked.add(revenue);
+		}
+		lockWallets(locked);
 		if (operationApplied(command.operationId(), command.paymentId(), "CAPTURE", fingerprint)) {
 			return;
 		}
-		if (paymentBalance(ownerId, payment.paymentReference(), "HELD").compareTo(payment.totalAmount()) < 0) {
+		UUID holdId = holdId(command.paymentId() + ":hold");
+		if (ledgerQueries.balanceOfPayment(payer.id(), command.paymentId(), LedgerBucket.HELD)
+				.amount().compareTo(payment.totalAmount()) < 0) {
 			throw new IllegalStateException("Payment hold is missing or incomplete");
 		}
 		if (!beginOperation(command.operationId(), command.paymentId(), "CAPTURE", fingerprint)) {
 			return;
 		}
-		writeLedger(ownerId, payment.paymentReference(), "HELD", payment.totalAmount().negate(),
-				command.operationId());
-		writeFinancialEntry(command, "BILLER_SETTLEMENT", null, command.billAmount().amount());
-		BigDecimal retainedFee = command.feeAmount().amount().subtract(commission.amount());
-		writeFinancialEntry(command, "PAYLINK_FEE_INCOME", null, retainedFee);
-		if (commission.amount().signum() > 0) {
-			String agentId = command.agentAccountId().toString();
-			writeFinancialEntry(command, "AGENT_COMMISSION", command.agentAccountId(), commission.amount());
-			writeLedger(agentId, payment.paymentReference(), "AVAILABLE", commission.amount(),
-					command.operationId());
+		List<LedgerEntryPosting> entries = new ArrayList<>();
+		entries.add(posting(payer.id(), holdId, LedgerBucket.HELD,
+				payment.totalAmount().negate(), LedgerEntryType.CAPTURE));
+		entries.add(posting(billerClearing.id(), holdId, LedgerBucket.AVAILABLE,
+				command.billAmount().amount(), LedgerEntryType.BILLER_SETTLEMENT));
+		if (retainedFee.signum() > 0) {
+			entries.add(posting(revenue.id(), holdId, LedgerBucket.AVAILABLE,
+					retainedFee, LedgerEntryType.PAYLINK_FEE_INCOME));
 		}
+		if (agent != null) {
+			entries.add(posting(agent.id(), holdId, LedgerBucket.AVAILABLE,
+					commission.amount(), LedgerEntryType.AGENT_COMMISSION));
+		}
+		ledger.post(new LedgerPostingCommand(payment.ownerAccountId(), command.paymentId(),
+				command.operationId(), "Payment captured", entries));
 	}
 
 	@Override
 	public void release(ReleaseFundsCommand command) {
 		Objects.requireNonNull(command, "command must not be null");
-		requireOperationId(command.operationId());
 		PaymentData payment = payment(command.paymentId());
-		String fingerprint = fingerprint("RELEASE", payment.totalAmount().toPlainString());
+		Wallet wallet = wallet(payment.ownerAccountId());
+		String fingerprint = fingerprint("RELEASE", payment.totalAmount().toPlainString(),
+				command.reason());
 		if (operationApplied(command.operationId(), command.paymentId(), "RELEASE", fingerprint)) {
 			return;
 		}
-		lockWallets(List.of(payment.ownerId()));
+		lockWallets(List.of(wallet));
 		if (operationApplied(command.operationId(), command.paymentId(), "RELEASE", fingerprint)) {
 			return;
 		}
-		if (paymentBalance(payment.ownerId(), payment.paymentReference(), "HELD")
-				.compareTo(payment.totalAmount()) < 0) {
+		if (ledgerQueries.balanceOfPayment(wallet.id(), command.paymentId(), LedgerBucket.HELD)
+				.amount().compareTo(payment.totalAmount()) < 0) {
 			throw new IllegalStateException("Payment hold is missing or incomplete");
 		}
 		if (!beginOperation(command.operationId(), command.paymentId(), "RELEASE", fingerprint)) {
 			return;
 		}
-		writeLedger(payment.ownerId(), payment.paymentReference(), "HELD", payment.totalAmount().negate(),
-				command.operationId());
-		writeLedger(payment.ownerId(), payment.paymentReference(), "AVAILABLE", payment.totalAmount(),
-				command.operationId());
+		UUID holdId = holdId(command.paymentId() + ":hold");
+		ledger.post(new LedgerPostingCommand(payment.ownerAccountId(), command.paymentId(),
+				command.operationId(), command.reason(), List.of(
+						posting(wallet.id(), holdId, LedgerBucket.HELD,
+								payment.totalAmount().negate(), LedgerEntryType.RELEASE),
+						posting(wallet.id(), holdId, LedgerBucket.AVAILABLE,
+								payment.totalAmount(), LedgerEntryType.RELEASE))));
 	}
 
 	@Override
-	public void transferAgentCash(UUID agentAccountId, UUID customerAccountId, Money amount, String operationId) {
+	public void transferAgentCash(UUID agentAccountId, UUID customerAccountId, Money amount,
+			String operationId) {
 		Objects.requireNonNull(agentAccountId, "agentAccountId must not be null");
 		Objects.requireNonNull(customerAccountId, "customerAccountId must not be null");
 		validateMoney(amount, "cash transfer amount", false);
-		if (operationId == null || operationId.isBlank()) {
-			throw new IllegalArgumentException("operationId must not be blank");
-		}
+		requireOperationId(operationId);
 		if (agentAccountId.equals(customerAccountId)) {
 			throw new IllegalArgumentException("Agent and customer wallets must be different");
 		}
-		String agentId = agentAccountId.toString();
-		String customerId = customerAccountId.toString();
-		String fingerprint = fingerprint("AGENT_CASH_TRANSFER", agentId, customerId,
-				amount.amount().toPlainString());
+		String fingerprint = fingerprint("AGENT_CASH_TRANSFER", agentAccountId.toString(),
+				customerAccountId.toString(), amount.amount().toPlainString());
 		if (operationApplied(operationId, null, "AGENT_CASH_TRANSFER", fingerprint)) {
 			return;
 		}
-		ensureWallet(agentId);
-		ensureWallet(customerId);
-		lockWallets(List.of(agentId, customerId));
+		walletProvisioner.openWallet(agentAccountId);
+		walletProvisioner.openWallet(customerAccountId);
+		Wallet agent = wallet(agentAccountId);
+		Wallet customer = wallet(customerAccountId);
+		lockWallets(List.of(agent, customer));
 		if (operationApplied(operationId, null, "AGENT_CASH_TRANSFER", fingerprint)) {
 			return;
 		}
-		if (balance(agentId, "AVAILABLE").compareTo(amount.amount()) < 0) {
+		if (ledgerQueries.balanceOf(agent.id()).available().amount().compareTo(amount.amount()) < 0) {
 			throw new InsufficientAgentFundsException();
 		}
 		if (!beginOperation(operationId, null, "AGENT_CASH_TRANSFER", fingerprint)) {
 			return;
 		}
-		writeLedger(agentId, null, "AVAILABLE", amount.amount().negate(), operationId);
-		writeLedger(customerId, null, "AVAILABLE", amount.amount(), operationId);
+		ledger.post(new LedgerPostingCommand(agentAccountId, null, operationId,
+				"Agent cash transfer", List.of(
+						posting(agent.id(), null, LedgerBucket.AVAILABLE,
+								amount.amount().negate(), LedgerEntryType.AGENT_CASH_TRANSFER),
+						posting(customer.id(), null, LedgerBucket.AVAILABLE,
+								amount.amount(), LedgerEntryType.AGENT_CASH_TRANSFER))));
 	}
 
 	private boolean beginOperation(String operationId, UUID paymentId, String type, String requestFingerprint) {
@@ -209,7 +255,8 @@ public class PaymentWalletAdapter implements WalletPort, AgentCashTransferPort {
 		return false;
 	}
 
-	private boolean operationApplied(String operationId, UUID paymentId, String type, String requestFingerprint) {
+	private boolean operationApplied(String operationId, UUID paymentId, String type,
+			String requestFingerprint) {
 		var operations = jdbc.query("""
 				SELECT payment_id, operation_type, request_fingerprint
 				FROM payment_wallet_operation WHERE operation_id = ?
@@ -232,61 +279,35 @@ public class PaymentWalletAdapter implements WalletPort, AgentCashTransferPort {
 		return jdbc.queryForObject("""
 				SELECT payment_reference, owner_id, total_amount
 				FROM payment_record WHERE payment_id = ?
-				""", (result, row) -> new PaymentData(
-					result.getString(1), result.getString(2), result.getBigDecimal(3)), paymentId);
+				""", (result, row) -> new PaymentData(result.getString(1),
+					UUID.fromString(result.getString(2)), result.getBigDecimal(3)), paymentId);
 	}
 
-	private void writeLedger(String ownerId, String paymentReference, String bucket, BigDecimal amount,
-			String operationId) {
-		jdbc.update("""
-				INSERT INTO payment_ledger_entry
-				(entry_id, owner_id, payment_reference, bucket, amount, created_at, operation_id)
-				VALUES (?, ?, ?, ?, ?, ?, ?)
-				""", UUID.randomUUID(), ownerId, paymentReference, bucket, amount,
-				Timestamp.from(clock.instant()), operationId);
+	private Wallet wallet(UUID accountId) {
+		return wallets.findByAccountId(accountId).orElseThrow(() -> new WalletNotFoundException(accountId));
 	}
 
-	private void writeFinancialEntry(CaptureFundsCommand command, String entryType, UUID accountId,
-			BigDecimal amount) {
-		jdbc.update("""
-				INSERT INTO payment_financial_entry
-				(entry_id, payment_id, operation_id, entry_type, account_id, amount, created_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?)
-				""", UUID.randomUUID(), command.paymentId(), command.operationId(), entryType, accountId,
-				amount, Timestamp.from(clock.instant()));
+	private void lockWallets(List<Wallet> walletsToLock) {
+		walletsToLock.stream().map(Wallet::id).distinct().sorted().forEach(walletId -> {
+			var found = jdbc.query("SELECT wallet_id FROM wallet WHERE wallet_id = ? FOR UPDATE",
+					(result, row) -> result.getObject(1, UUID.class), walletId);
+			if (found.isEmpty()) {
+				throw new WalletNotFoundException(walletId);
+			}
+		});
 	}
 
-	private BigDecimal balance(String ownerId, String bucket) {
-		return jdbc.queryForObject("""
-				SELECT COALESCE(SUM(amount), 0) FROM payment_ledger_entry
-				WHERE owner_id = ? AND bucket = ?
-				""", BigDecimal.class, ownerId, bucket);
+	private LedgerEntryPosting posting(UUID walletId, UUID holdId, LedgerBucket bucket,
+			BigDecimal amount, LedgerEntryType type) {
+		return new LedgerEntryPosting(walletId, holdId, bucket, amount, type);
 	}
 
-	private BigDecimal paymentBalance(String ownerId, String paymentReference, String bucket) {
-		return jdbc.queryForObject("""
-				SELECT COALESCE(SUM(amount), 0) FROM payment_ledger_entry
-				WHERE owner_id = ? AND payment_reference = ? AND bucket = ?
-				""", BigDecimal.class, ownerId, paymentReference, bucket);
+	private HoldResult heldResult(UUID paymentId) {
+		return new HoldResult(holdId(paymentId + ":hold"), true, null);
 	}
 
-	private void ensureWallet(String ownerId) {
-		String sql = h2
-				? "MERGE INTO payment_wallet (owner_id) KEY (owner_id) VALUES (?)"
-				: "INSERT INTO payment_wallet (owner_id) VALUES (?) ON CONFLICT (owner_id) DO NOTHING";
-		jdbc.update(sql, ownerId);
-	}
-
-	private void lockWallets(List<String> ownerIds) {
-		for (String ownerId : ownerIds.stream().distinct().sorted().toList()) {
-			ensureWallet(ownerId);
-			jdbc.query("SELECT owner_id FROM payment_wallet WHERE owner_id = ? FOR UPDATE",
-					(result, row) -> result.getString(1), ownerId);
-		}
-	}
-
-	private HoldResult heldResult(String operationId) {
-		return new HoldResult(UUID.nameUUIDFromBytes(operationId.getBytes(StandardCharsets.UTF_8)), true, null);
+	private UUID holdId(String operationId) {
+		return UUID.nameUUIDFromBytes(operationId.getBytes(StandardCharsets.UTF_8));
 	}
 
 	private void validateMoney(Money amount, String name, boolean zeroAllowed) {
@@ -312,7 +333,7 @@ public class PaymentWalletAdapter implements WalletPort, AgentCashTransferPort {
 		}
 	}
 
-	private record PaymentData(String paymentReference, String ownerId, BigDecimal totalAmount) { }
+	private record PaymentData(String paymentReference, UUID ownerAccountId, BigDecimal totalAmount) { }
 
 	private record OperationData(UUID paymentId, String type, String requestFingerprint) { }
 }

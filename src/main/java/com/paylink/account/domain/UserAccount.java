@@ -120,6 +120,43 @@ public final class UserAccount {
 		return createdAt;
 	}
 
+	public UserAccount updateDisplayName(String updatedDisplayName) {
+		return new UserAccount(id, phone, updatedDisplayName, passwordHash, type, staffRole,
+				verificationLevel, status, blockedUntil, createdAt);
+	}
+
+	public UserAccount markVerified() {
+		if (type != AccountType.CUSTOMER || status != AccountStatus.ACTIVE
+				|| verificationLevel != VerificationLevel.BASIC) {
+			throw new IllegalStateException("Only active BASIC customers can be verified");
+		}
+		return new UserAccount(id, phone, displayName, passwordHash, type, staffRole,
+				VerificationLevel.VERIFIED, status, blockedUntil, createdAt);
+	}
+
+	public UserAccount blockUntil(Instant until) {
+		if (status == AccountStatus.CLOSED) {
+			throw new IllegalStateException("Closed accounts cannot be blocked");
+		}
+		return new UserAccount(id, phone, displayName, passwordHash, type, staffRole,
+				verificationLevel, AccountStatus.BLOCKED, until, createdAt);
+	}
+
+	public UserAccount unblock() {
+		if (status == AccountStatus.CLOSED) {
+			throw new IllegalStateException("Closed accounts cannot be unblocked");
+		}
+		return new UserAccount(id, phone, displayName, passwordHash, type, staffRole,
+				verificationLevel, AccountStatus.ACTIVE, null, createdAt);
+	}
+
+	public AccountStatus effectiveStatus(Instant at) {
+		if (status == AccountStatus.BLOCKED && blockedUntil != null && !blockedUntil.isAfter(at)) {
+			return AccountStatus.ACTIVE;
+		}
+		return status;
+	}
+
 	@Override
 	public boolean equals(Object other) {
 		if (this == other) {

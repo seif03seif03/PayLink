@@ -31,10 +31,10 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 
-import com.paylink.PaylinkTestPorts;
 import com.paylink.contracts.account.AccountPort;
 import com.paylink.contracts.account.AccountSnapshot;
 import com.paylink.contracts.account.AccountStatus;
+import com.paylink.contracts.account.AccountType;
 import com.paylink.contracts.account.VerificationLevel;
 import com.paylink.contracts.common.Money;
 import com.paylink.contracts.fraud.FraudCheckRequest;
@@ -47,8 +47,7 @@ import com.paylink.fraud.domain.PaymentAttemptRepository;
 	"spring.datasource.password=${fraud.test.datasource-password:}"
 })
 @Import({PaymentAttemptPersistenceIntegrationTests.AccountPortConfiguration.class,
-		PaymentAttemptPersistenceIntegrationTests.FixedClockConfiguration.class,
-		PaylinkTestPorts.class})
+		PaymentAttemptPersistenceIntegrationTests.FixedClockConfiguration.class})
 class PaymentAttemptPersistenceIntegrationTests {
 	private static final UUID ACCOUNT_ID = UUID.randomUUID();
 	private static final UUID PAYMENT_ID = UUID.randomUUID();
@@ -267,7 +266,7 @@ class PaymentAttemptPersistenceIntegrationTests {
 
 		@Override
 		public AccountSnapshot findRequired(UUID accountId) {
-			return new AccountSnapshot(accountId, statuses.getOrDefault(accountId,
+			return new AccountSnapshot(accountId, AccountType.CUSTOMER, statuses.getOrDefault(accountId,
 					AccountStatus.ACTIVE), VerificationLevel.BASIC, blockedUntil.get(accountId));
 		}
 
