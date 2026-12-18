@@ -1,5 +1,6 @@
 package com.paylink.biller.reconciliation;
 
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -37,7 +38,7 @@ public class ReconciliationRepository {
 				businessDate,
 				fileName,
 				fileHash,
-				receivedAt);
+				Timestamp.from(receivedAt));
 		return inserted == 1;
 	}
 
