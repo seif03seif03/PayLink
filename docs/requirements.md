@@ -603,15 +603,7 @@ Each requirement is measurable.
 | D-16 | Authentication method | Not specified | Token-based (JWT) with roles CUSTOMER, AGENT, SUPPORT, ADMIN | Standard and testable |
 | D-17 | Currency and precision | 2.6 | EGP only; decimals with 2 places (biller v2 uses piasters, converted inside the adapter) | Isolates the ElectroCo v2 change |
 
-### 8.2 Questions to ask the instructors (open)
-
-1. Should the NetCo batch integration be implemented for full marks, or is it only a bonus?
-2. For the ElectroCo v2 request signing, is HMAC-SHA256 with a shared secret acceptable in the mock?
-3. Can the "simulated card" gateway be an internal module, or must it be a separate mock container?
-4. Is a simple message broker (for example RabbitMQ or Redis streams) acceptable for the event-driven evolution?
-5. Which language and framework are expected to be declared in Phase 1? Decided by the team: Spring Boot (Java 25, Maven), PostgreSQL 17, Docker Compose. Fixed for Phase 2, as the brief requires.
-
-### 8.3 AI-assisted questions and corrections
+### 8.2 AI-assisted questions and corrections
 
 | Prompt | What the AI got wrong or asked | What we changed |
 |---|---|---|
