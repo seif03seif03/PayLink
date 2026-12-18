@@ -70,6 +70,9 @@ class Handler(BaseHTTPRequestHandler):
             reference = body['paymentReference']
             result = {'status': 'SUCCESS', 'paymentReference': reference,
                       'billerReference': body['billerReference'], 'message': 'approved'}
+            if body.get('customerInputs', {}).get('accountNumber') == 'REFUSE':
+                result['status'] = 'REFUSED'
+                result['message'] = 'Mock biller refused payment'
             payments[reference] = result
             return self.respond(200, result)
         except (KeyError, ValueError, TypeError, ET.ParseError):
