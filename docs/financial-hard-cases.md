@@ -38,3 +38,21 @@ $env:PAYLINK_HARD_CASES_DB_PASSWORD = "your-test-password"
 
 The suite applies Flyway migrations and writes test accounts, payments, and ledger entries. It is
 skipped when `PAYLINK_HARD_CASES_DB_URL` is unset; do not point it at a shared or production database.
+
+## Ledger conservation and interruption checks
+
+New ledger posting groups must balance their internal movements to zero. Top-ups and legacy imports
+represent external funding and are excluded from the internal sum; reversals inherit the classification
+of their source movement. An internal reversal therefore needs offsetting internal movements. Exact
+replays of previously posted operations remain idempotent. This rule does not by itself prove that
+external funding was authorized or that all wallet balances remain non-negative: wallet locks,
+funding authorization, idempotency and reconciliation remain required.
+
+PostgreSQL integration tests exercise schema validation, concurrent captures, duplicate requests,
+concurrent spending, unknown provider outcomes and notification failure. The complete-payment test
+also verifies that disabling a service after inquiry rolls back quote consumption and the associated
+fraud attempt without moving wallet funds. The failure is currently surfaced as a catalog-not-found
+exception; whether that failed initiation should count toward fraud velocity requires a product decision.
+An interrupted submission claim is tested to enter UNKNOWN without resubmitting or releasing funds.
+Provider-side duplicate-prevention guarantees and the operational resolution of indefinitely UNKNOWN
+payments must still be verified with each provider and the reconciliation process.

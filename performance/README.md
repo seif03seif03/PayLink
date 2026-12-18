@@ -2,7 +2,7 @@
 
 This benchmark uses a disposable Compose project, PostgreSQL 17, PayLink, a local HTTP ElectroCo mock, and k6 1.4.2. It offers 100 payment-creation requests/s for 30 seconds of warm-up and 60 seconds of measurement. It reports accepted HTTP requests separately from payments settled by the asynchronous worker.
 
-Read [the 18 December baseline report](reports/2026-12-18/report.md) and [follow-up report](reports/2026-12-18/follow-up.md) for results and limitations. The baseline used a schema-validation override; the follow-up fixes the PostgreSQL mappings and runs with the normal validation enabled.
+Read [the 18 December baseline report](reports/2026-12-18/report.md), [follow-up report](reports/2026-12-18/follow-up.md), and [correctness and balance-query follow-up](reports/2026-12-18/correctness-and-balance-query.md) for results and limitations. The baseline used a schema-validation override; the follow-ups fix the PostgreSQL mappings and run with normal validation enabled.
 
 ## Prerequisites
 
