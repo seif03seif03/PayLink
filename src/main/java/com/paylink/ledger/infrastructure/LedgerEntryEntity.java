@@ -15,6 +15,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import org.hibernate.annotations.Immutable;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Immutable
@@ -52,6 +54,7 @@ class LedgerEntryEntity {
 	@Column(name = "signed_amount", nullable = false, precision = 12, scale = 2, updatable = false)
 	private BigDecimal signedAmount;
 
+	@JdbcTypeCode(SqlTypes.CHAR)
 	@Column(nullable = false, length = 3, columnDefinition = "char(3)", updatable = false)
 	private String currency;
 

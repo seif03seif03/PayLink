@@ -182,10 +182,8 @@ public class PaymentWalletAdapter implements WalletPort, AgentCashTransferPort, 
 		Wallet billerClearing = walletProvisioner.openSystemWallet("BILLER_CLEARING");
 		Wallet revenue = retainedFee.signum() > 0
 				? walletProvisioner.openSystemWallet("PAYLINK_REVENUE") : null;
-		locked.add(billerClearing);
-		if (revenue != null) {
-			locked.add(revenue);
-		}
+		// These system-wallet entries are credits only. Locking their shared rows would serialize
+		// unrelated captures; debit/held balances still require the payer and agent locks above.
 		lockWallets(locked);
 		if (operationApplied(command.operationId(), command.paymentId(), "CAPTURE", fingerprint)) {
 			return;

@@ -4,6 +4,8 @@ import java.time.Instant;
 import java.util.UUID;
 
 import jakarta.persistence.Column;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
@@ -17,6 +19,7 @@ class LedgerPostingOperationEntity {
 	@Column(name = "operation_id", nullable = false, length = 255, updatable = false)
 	private String operationId;
 
+	@JdbcTypeCode(SqlTypes.CHAR)
 	@Column(nullable = false, length = 64, columnDefinition = "char(64)", updatable = false)
 	private String fingerprint;
 

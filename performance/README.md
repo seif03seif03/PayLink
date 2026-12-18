@@ -2,7 +2,7 @@
 
 This benchmark uses a disposable Compose project, PostgreSQL 17, PayLink, a local HTTP ElectroCo mock, and k6 1.4.2. It offers 100 payment-creation requests/s for 30 seconds of warm-up and 60 seconds of measurement. It reports accepted HTTP requests separately from payments settled by the asynchronous worker.
 
-Read [the 18 December baseline report](reports/2026-12-18/report.md) for results and limitations. The benchmark runs with `SPRING_JPA_HIBERNATE_DDL_AUTO=none` because the default schema validation currently fails on PostgreSQL. This override is specific to the disposable test stack; migrations are still enabled.
+Read [the 18 December baseline report](reports/2026-12-18/report.md) and [follow-up report](reports/2026-12-18/follow-up.md) for results and limitations. The baseline used a schema-validation override; the follow-up fixes the PostgreSQL mappings and runs with the normal validation enabled.
 
 ## Prerequisites
 
@@ -41,7 +41,7 @@ Check that the smoke requests returned `FUNDS_HELD` and subsequently reached `CO
 ```powershell
 docker run --rm --network codex-paylink-perf_default --cpus=2 --memory=512m -v "${PWD}\performance:/work" -w /work grafana/k6:1.4.2 run --summary-export /work/results/run-summary.json --out json=/work/results/run-metrics.json /work/load.js
 python performance/analyze.py performance/results/run-metrics.json
-$measurementStart = (Get-Content -Raw performance/results/window-summary.json | ConvertFrom-Json).measured_start_utc
+$measurementStart = ([datetimeoffset]((Get-Content -Raw performance/results/window-summary.json | ConvertFrom-Json).measured_start_utc)).ToUniversalTime().ToString('o')
 Get-Content -Raw performance/completions.sql | docker compose -p codex-paylink-perf -f performance/compose.yml exec -T db psql -U paylink -d paylink -v ON_ERROR_STOP=1 -v "start=$measurementStart" > performance/results/completions.csv
 ```
 

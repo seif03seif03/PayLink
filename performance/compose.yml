@@ -32,7 +32,6 @@ services:
       SPRING_DATASOURCE_USERNAME: paylink
       SPRING_DATASOURCE_PASSWORD: performance-only-password
       SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: 20
-      SPRING_JPA_HIBERNATE_DDL_AUTO: none
       PAYLINK_SECURITY_JWT_SECRET: performance-only-secret-at-least-32-bytes
       PAYLINK_BILLERS_ELECTROCO_BASE_URL: http://mock-biller:8081
       PAYLINK_BILLERS_ELECTROCO_API_TOKEN: performance-mock-token
