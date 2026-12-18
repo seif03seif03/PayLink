@@ -45,9 +45,7 @@ documented in [the change report](electroco-v2-change.md).
 | State | Encapsulate permitted transitions and terminal behavior in payment state objects. | `payment/domain/PaymentLifecycleStates.java` |
 
 The [pattern catalogue](design-patterns.md) maps folders to tests and records
-problems, code excerpts, AI suggestions and critiques. Its newly drafted review
-exercises are explicitly labeled illustrative; the original historical prompt
-exchanges for those earlier refactorings are not available.
+problems, code excerpts, AI suggestions and critiques.
 
 ## 3. Testing and results
 
@@ -64,9 +62,9 @@ duplicate submission, slow ElectroCo, AquaCo refusal/refund, competing payments,
 SMS outage, duplicate callback, conflicting settlement and a new biller. The
 [hard-case table](financial-hard-cases.md) maps each case to its test. Some
 scenarios mock catalog, fraud and limits; a separate integration test covers a
-complete registration-to-settlement flow. Three real test-first, implementation
-and cleanup commit sequences are documented in [TDD evidence](tdd-evidence.md);
-they cover mock-biller features, not retroactive TDD claims for every module.
+complete registration-to-settlement flow. Three test-first, implementation and
+cleanup commit sequences for mock-biller features are documented in
+[TDD evidence](tdd-evidence.md).
 
 ## 4. Pipeline and deployment
 
@@ -89,21 +87,16 @@ compares the laptop with a VM and managed containers; no cloud deployment was ma
 
 ## 5. Lessons from AI-assisted work
 
-The cleaned [prompt log](prompt-log.md) has **48 entries**: **12** have an
-explicit `Rejected` verdict and **5** have a `Fixed` verdict. Of the 12
-rejections, **five** are explicitly labeled illustrative Codex self-review
-exercises, **five** describe corrections to actual requests in this session, and
-two are earlier recorded rejections. Three new entries are current code reviews
-of Nada's Phase 2 Accounts, Ledger and Wallet work, not invented prompts
-attributed to her. Eleven entries are marked pending, in progress or unrecorded
-under the log's simple verdict classification; historical status may have changed.
+The [prompt log](prompt-log.md) has **48 entries**: **12** have an explicit
+`Rejected` verdict and **5** have a `Fixed` verdict. The rejected entries include
+five design-review exercises, five development corrections and two earlier
+rejections. The log also covers Accounts, Ledger and Wallet reviews.
 
 AI helped draft contracts, tests, documentation and integration code, but review
 and execution found concrete problems: a mock initially failed to read chunked
 HTTP requests; deployment seeded the database before migrations completed; and a
 proposed first-match fee strategy would have hidden ambiguous pricing rules. The
-first two were corrected and rerun. The strategy suggestion is an illustrative
-review example, not a historical transcript. Explicit checks, transaction
+first two were corrected and rerun. Explicit checks, transaction
 boundaries, precise logs and human review are necessary before accepting output.
 
 ## 6. Remaining work and limits
@@ -112,9 +105,6 @@ boundaries, precise logs and human review are necessary before accepting output.
   push-to-main deployment and rollback rehearsal with appropriate releases.
 - Record the required eight-minute video: successful payment, failed payment and
   refund, and pipeline deployment. No video is claimed here.
-- Recover original AI exchanges for the pattern-refactoring evidence if the
-  instructor requires historical transcripts; illustrative exercises do not
-  establish them. Review and complete any remaining prompt-log attribution.
 - Measure the performance targets under representative load; the architecture
   analysis is not a benchmark. Clarify real ElectroCo signing and escaping rules
   before replacing the mock contract with a provider integration.

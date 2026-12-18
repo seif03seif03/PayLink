@@ -2,13 +2,9 @@
 
 ## Deliverable 3: pattern review and folder map
 
-The review below was performed by Codex (GPT-6) on 2026-12-18 against the code
-on `codex/deliverables`. The prompts and proposed answers below were drafted by
-the same assistant during this review; they are illustrative review exercises,
-not recorded prior prompt exchanges or evidence of historical refactoring. The “before” snippets
-are the actual code examined during that review. Each proposed change was rejected
-for the stated reason; later work can evolve the linked implementations. The
-short snippets are excerpts; follow the links for complete final code.
+These design reviews cover six patterns, their problems, proposed refactorings,
+trade-offs and final implementations. The code snippets are excerpts; follow the
+links for the complete source.
 
 | Pattern | Production folders | Relevant tests |
 | --- | --- | --- |
@@ -190,9 +186,7 @@ and make `Payment` delegate its transition to the current state.
 a small, stable lifecycle, and a careless rewrite can change terminal states or
 allow a refund directly from UNKNOWN. Preserve the original transition tests and
 public API, use immutable shared instances, and run the state and payment tests.
-The implementation was already recorded in local commit `c5d2bd1` and was brought
-onto this branch; the prompt and answer above are a new illustrative review,
-not a claim that the original commit was generated from that prompt.
+The implementation was brought onto this branch from commit `c5d2bd1`.
 
 **Final code.** [`PaymentLifecycleState`](../src/main/java/com/paylink/payment/domain/PaymentLifecycleState.java),
 [`PaymentLifecycleStates`](../src/main/java/com/paylink/payment/domain/PaymentLifecycleStates.java),

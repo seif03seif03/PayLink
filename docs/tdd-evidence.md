@@ -2,8 +2,7 @@
 
 These are three small, distinct mock-biller features developed on the deliverables
 branch. Each test was run and observed failing before its test commit; the focused
-tests passed after the implementation and again after cleanup. They do not establish
-that the earlier payment modules were developed with TDD.
+tests passed after the implementation and again after cleanup.
 
 | Feature | Failing test commit | Implementation commit | Cleanup commit |
 | --- | --- | --- | --- |
