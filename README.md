@@ -65,7 +65,7 @@ On Windows PowerShell, use:
 
 ## Continuous integration
 
-The [CI workflow](.github/workflows/ci.yml) runs on every push and pull request. It uses Temurin Java 25, runs `./mvnw -B verify`, uploads the JaCoCo coverage report as a workflow artifact, and builds the Docker image without publishing it. The local report is at `target/site/jacoco/index.html`. Coverage is reported but no threshold is currently enforced.
+The [CI workflow](.github/workflows/ci.yml) runs on every push and pull request. It uses Temurin Java 25, runs `./mvnw -B verify` with a disposable PostgreSQL service for the financial hard cases, tests the mocks, uploads the JaCoCo report, and builds the Docker image. The pipeline reports domain-package line coverage and fails unless it is above 70%. The local report is at `target/site/jacoco/index.html`; run `python scripts/check-domain-coverage.py` after Maven verification to check the same threshold locally.
 
 Open the repository's **Actions** tab in GitHub to see the workflow status and logs.
 

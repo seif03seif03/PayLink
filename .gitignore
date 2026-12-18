@@ -31,3 +31,8 @@ build/
 
 ### VS Code ###
 .vscode/
+
+# Personal task tracker; keep local progress out of shared commits.
+/docs/progress.md
+__pycache__/
+*.pyc

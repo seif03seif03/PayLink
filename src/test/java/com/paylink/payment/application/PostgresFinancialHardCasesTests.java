@@ -223,7 +223,7 @@ class PostgresFinancialHardCasesTests {
 	}
 
 	@Test
-	void aquaRefusalReleasesFundsNotifiesCustomerAndCreatesReconciliationDifference() throws Exception {
+	void aquaRefusalReleasesFundsAndNotifiesCustomer() throws Exception {
 		seed("11.00");
 		var result = initiation.initiate(command("AQUACO"));
 		execution.process(result.paymentReference());
@@ -232,6 +232,14 @@ class PostgresFinancialHardCasesTests {
 		assertEquals(new BigDecimal("0.00"), wallets.balanceOf(account).held().amount());
 		var message = awaitSms(result.paymentId());
 		assertTrue(message.message().contains("AquaCo refused the payment"));
+	}
+
+	@Test
+	void settledFileForRefundedPaymentCreatesReconciliationDifference() {
+		seed("11.00");
+		var result = initiation.initiate(command("AQUACO"));
+		execution.process(result.paymentReference());
+		assertEquals(PaymentStatus.REFUNDED, queries.findById(result.paymentId()).orElseThrow().status());
 		var file = "payment_reference,biller_reference,amount,status\n"
 				+ result.paymentReference() + ",provider-ref,10.00,SETTLED\n";
 		var report = reconciliation.reconcile("AQUACO", LocalDate.now(), "settlement.csv", file);
