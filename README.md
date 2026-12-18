@@ -2,7 +2,7 @@
 
 PayLink is a Java 25 Spring Boot backend for utility-bill payments from a digital wallet. It includes payment processing, fees, fraud checks, notifications, the biller catalog, provider adapters, callbacks, and reconciliation. See the [module contracts](docs/phase2-contracts.md) for integration details.
 
-**Integration status** — Migrations V401–V417 are included. The account-based payment flow requires Nada's Accounts and Wallet adapters; the current automated tests use test adapters for those boundaries. Verify the application with Maven as described below.
+**Integration status** — Accounts, Wallet, Ledger, Audit, and the account-based payment flow are integrated. Migrations through V428 are included. See [financial hard-case verification](docs/financial-hard-cases.md) for coverage and its limits.
 
 ## Prerequisites
 
@@ -47,6 +47,25 @@ On Windows PowerShell, use:
 
 Open `target/site/jacoco/index.html` for the full report. To run the payment flow tests alone, use `./mvnw -B -Dtest=PaymentFlowIntegrationTests test`.
 
+## API documentation
+
+With the application running, open [Swagger UI](http://localhost:8080/swagger-ui/index.html).
+The generated OpenAPI documents are available as [JSON](http://localhost:8080/v3/api-docs)
+and [YAML](http://localhost:8080/v3/api-docs.yaml). The specification is generated from the
+registered API controllers; the test suite checks that their routes are represented.
+
+Use **Authorize** in Swagger UI with a valid JWT for protected routes. A JWT must contain an
+account UUID as its subject and a `roles` claim; admin routes require `ADMIN`, support account
+routes require `SUPPORT`, and payment operations enforce their documented role and ownership
+rules. Set `PAYLINK_SECURITY_JWT_SECRET` to the configured signing secret (at least 32 UTF-8
+bytes) before using bearer tokens. The application validates JWTs; this API does not issue them.
+Wallet top-ups and payment creation require an `Idempotency-Key` header.
+
+TopUpNet callbacks use `X-TopUpNet-Signature`, a hexadecimal HMAC-SHA256 value rather than a JWT.
+The signed UTF-8 message is `eventId`, `paymentReference`, uppercase status, amount with two
+decimal places, and timestamp in epoch milliseconds, joined by newline characters. Configure
+`TOPUPNET_CALLBACK_SECRET`; the callback timestamp must be within five minutes of server time.
+
 ## Continuous integration
 
 The [CI workflow](.github/workflows/ci.yml) runs on every push and pull request. It uses Temurin Java 25, runs `./mvnw -B verify`, reports line coverage in the job summary and builds the Docker image without publishing it.
@@ -77,9 +96,9 @@ settlement directory before enabling either scheduler. Settlement CSV files
 use the header `payment_reference,biller_reference,amount,status`, with status
 values `SETTLED`, `REFUSED`, or `NOT_RECEIVED`.
 
-The simulated card top-up endpoint returns `501 Not Implemented` until a real
-payment-provider integration is available. Agent cash transfers require an
-`Idempotency-Key` header.
+The card top-up endpoint uses a simulated gateway: `SIMULATED_APPROVED` is an approved
+test payment token. Card top-ups and agent cash transfers require an `Idempotency-Key`
+header. Never send real card details to the simulator.
 
 The project targets Java 25. When validating locally with Java 21, the compiler
 override used for this branch is:
