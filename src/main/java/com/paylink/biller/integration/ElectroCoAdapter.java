@@ -56,10 +56,11 @@ public class ElectroCoAdapter implements BillerGatewayAdapter {
 						"X-PayLink-Signature",
 						signInquiry(request.serviceCode(), request.customerInputs(), signingSecret));
 			}
-			ProviderResponse response = requestSpec
-					.body(new ElectroInquiryBody(request.serviceCode(), request.customerInputs()))
-					.retrieve()
-					.body(ProviderResponse.class);
+			ProviderResponse response = versionTwo
+					? fromV2(requestSpec.body(new ElectroV2InquiryBody(request.serviceCode(), request.customerInputs()))
+							.retrieve().body(ElectroV2Response.class))
+					: requestSpec.body(new ElectroInquiryBody(request.serviceCode(), request.customerInputs()))
+							.retrieve().body(ProviderResponse.class);
 			if (response == null || response.amount() == null) {
 				throw new BillerCommunicationException("ElectroCo inquiry response was incomplete", null);
 			}
@@ -104,13 +105,19 @@ public class ElectroCoAdapter implements BillerGatewayAdapter {
 	@Override
 	public ProviderOutcome queryStatus(String paymentReference) {
 		try {
-			ProviderResponse response = restClient.get()
+			boolean versionTwo = "v2".equalsIgnoreCase(protocolVersion);
+			var request = restClient.get()
 					.uri("/{version}/payments/{reference}",
-							"v2".equalsIgnoreCase(protocolVersion) ? "v2" : "v1",
+							versionTwo ? "v2" : "v1",
 							paymentReference)
-					.header("Authorization", bearerToken())
-					.retrieve()
-					.body(ProviderResponse.class);
+					.header("Authorization", bearerToken());
+			if (versionTwo) {
+				requireSigningSecret();
+				request.header("X-PayLink-Signature", hmac("STATUS\n" + paymentReference, signingSecret));
+			}
+			ProviderResponse response = versionTwo
+					? fromV2(request.retrieve().body(ElectroV2Response.class))
+					: request.retrieve().body(ProviderResponse.class);
 			return ProviderOutcomeMapper.map(response, paymentReference);
 		} catch (RestClientException exception) {
 			return unknownOutcome(paymentReference, exception);
@@ -118,9 +125,7 @@ public class ElectroCoAdapter implements BillerGatewayAdapter {
 	}
 
 	private ProviderOutcome submitVersionTwo(PaymentSubmission submission) {
-		if (signingSecret == null || signingSecret.isBlank()) {
-			throw new IllegalStateException("ElectroCo v2 requires a configured signing secret");
-		}
+		requireSigningSecret();
 		BigDecimal piasters = submission.billAmount().movePointRight(2);
 		if (piasters.stripTrailingZeros().scale() > 0) {
 			throw new IllegalArgumentException("ElectroCo v2 amount must convert to whole piasters");
@@ -133,7 +138,7 @@ public class ElectroCoAdapter implements BillerGatewayAdapter {
 				submission.customerInputs(),
 				signingSecret);
 		try {
-			ProviderResponse response = restClient.post()
+			ElectroV2Response response = restClient.post()
 					.uri("/v2/payments")
 					.header("Authorization", bearerToken())
 					.header("X-PayLink-Signature", signature)
@@ -143,8 +148,8 @@ public class ElectroCoAdapter implements BillerGatewayAdapter {
 							amountPiasters,
 							submission.customerInputs()))
 					.retrieve()
-					.body(ProviderResponse.class);
-			return ProviderOutcomeMapper.map(response, submission.paymentReference());
+					.body(ElectroV2Response.class);
+			return ProviderOutcomeMapper.map(fromV2(response), submission.paymentReference());
 		} catch (RestClientException exception) {
 			return unknownOutcome(submission.paymentReference(), exception);
 		}
@@ -155,6 +160,18 @@ public class ElectroCoAdapter implements BillerGatewayAdapter {
 			throw new IllegalStateException("ElectroCo API token is not configured");
 		}
 		return "Bearer " + apiToken;
+	}
+
+	private void requireSigningSecret() {
+		if (signingSecret == null || signingSecret.isBlank()) {
+			throw new IllegalStateException("ElectroCo v2 requires a configured signing secret");
+		}
+	}
+
+	private ProviderResponse fromV2(ElectroV2Response response) {
+		return response == null ? null : new ProviderResponse(response.status(), response.paymentReference(),
+				response.billerReference(), response.customerName(), response.amountPiasters(), "EGP",
+				response.eventId(), response.message());
 	}
 
 	private static String sign(
@@ -220,9 +237,19 @@ public class ElectroCoAdapter implements BillerGatewayAdapter {
 	}
 
 	private record ElectroV2PaymentBody(
-			String paymentReference,
-			String billerReference,
+			@JsonProperty("payment_reference") String paymentReference,
+			@JsonProperty("biller_reference") String billerReference,
 			@JsonProperty("amount_piasters") long amountPiasters,
-			Map<String, String> customerInputs) {
+			@JsonProperty("customer_inputs") Map<String, String> customerInputs) {
+	}
+
+	private record ElectroV2InquiryBody(@JsonProperty("service_code") String serviceCode,
+			@JsonProperty("customer_inputs") Map<String, String> customerInputs) {
+	}
+
+	private record ElectroV2Response(String status, @JsonProperty("payment_reference") String paymentReference,
+			@JsonProperty("biller_reference") String billerReference, @JsonProperty("customer_name") String customerName,
+			@JsonProperty("amount_piasters") BigDecimal amountPiasters, @JsonProperty("event_id") String eventId,
+			String message) {
 	}
 }

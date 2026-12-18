@@ -23,6 +23,12 @@ def xml_inputs(root):
     return {element.get('name'): element.text or '' for element in root.findall('./Inputs/Input')}
 
 
+def v2_response(result):
+    names = {'paymentReference': 'payment_reference', 'billerReference': 'biller_reference',
+             'customerName': 'customer_name', 'amount': 'amount_piasters', 'eventId': 'event_id'}
+    return {names.get(key, key): value for key, value in result.items()}
+
+
 class Handler(BaseHTTPRequestHandler):
     def request_body(self):
         if self.headers.get('Transfer-Encoding', '').lower() != 'chunked':
@@ -52,7 +58,13 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get('Authorization') != 'Bearer ' + TOKEN:
             return self.respond(401, {'error': 'unauthorized'})
         reference = self.path.rsplit('/', 1)[-1]
-        return self.respond(200, payments.get(reference, {'status': 'UNKNOWN'}))
+        version_two = PROVIDER == 'electroco' and self.path.startswith('/v2/payments/')
+        if version_two:
+            signature = hmac.new(SECRET.encode(), f'STATUS\n{reference}'.encode(), hashlib.sha256).hexdigest()
+            if not hmac.compare_digest(signature, self.headers.get('X-PayLink-Signature', '')):
+                return self.respond(401, {'error': 'invalid signature'})
+        result = payments.get(reference, {'status': 'UNKNOWN'})
+        return self.respond(200, v2_response(result) if version_two else result)
 
     def do_POST(self):
         if self.headers.get('Authorization') != 'Bearer ' + TOKEN:
@@ -67,22 +79,26 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(404, {'error': 'not found'})
             inquiry = self.path.endswith('/inquiries')
             if PROVIDER == 'electroco' and prefix == '/v2':
-                inputs = '&'.join(f'{k}={v}' for k, v in sorted(body.get('customerInputs', {}).items()))
-                canonical = (f"INQUIRY\n{body['serviceCode']}\n{inputs}" if inquiry else
-                             f"{body['paymentReference']}\n{body['billerReference']}\n{body['amount_piasters']}\n{inputs}")
+                inputs = '&'.join(f'{k}={v}' for k, v in sorted(body['customer_inputs'].items()))
+                canonical = (f"INQUIRY\n{body['service_code']}\n{inputs}" if inquiry else
+                             f"{body['payment_reference']}\n{body['biller_reference']}\n{body['amount_piasters']}\n{inputs}")
                 signature = hmac.new(SECRET.encode(), canonical.encode(), hashlib.sha256).hexdigest()
                 if not hmac.compare_digest(signature, self.headers.get('X-PayLink-Signature', '')):
                     return self.respond(401, {'error': 'invalid signature'})
             if inquiry:
-                return self.respond(200, {'status': 'SUCCESS', 'billerReference': 'MOCK-BILL-001',
-                                          'customerName': 'Demo Customer', 'amount': 35000 if prefix == '/v2' else 350,
-                                          'currency': 'EGP', 'message': 'approved'})
-            reference = body['paymentReference']
-            status, message = payment_outcome(body.get('customerInputs', {}))
+                result = {'status': 'SUCCESS', 'billerReference': 'MOCK-BILL-001',
+                          'customerName': 'Demo Customer', 'amount': 35000 if prefix == '/v2' else 350,
+                          'currency': 'EGP', 'message': 'approved'}
+                return self.respond(200, v2_response(result) if prefix == '/v2' else result)
+            version_two = PROVIDER == 'electroco' and prefix == '/v2'
+            reference = body['payment_reference'] if version_two else body['paymentReference']
+            inputs = body['customer_inputs'] if version_two else body.get('customerInputs', {})
+            biller_reference = body['biller_reference'] if version_two else body['billerReference']
+            status, message = payment_outcome(inputs)
             result = {'status': status, 'paymentReference': reference,
-                      'billerReference': body['billerReference'], 'message': message}
+                      'billerReference': biller_reference, 'message': message}
             payments[reference] = result
-            return self.respond(200, result)
+            return self.respond(200, v2_response(result) if version_two else result)
         except (KeyError, ValueError, TypeError, ET.ParseError):
             return self.respond(400, {'error': 'invalid request'})
 

@@ -1,6 +1,7 @@
 package com.paylink.biller.integration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpExchange;
@@ -22,30 +23,47 @@ class BillerAdaptersHttpTest {
 	private AtomicBoolean authenticated;
 	private AtomicBoolean signed;
 	private AtomicReference<String> v2PaymentBody;
+	private AtomicReference<String> v2InquiryBody;
+	private AtomicReference<String> inquirySignature;
+	private AtomicReference<String> paymentSignature;
+	private AtomicReference<String> statusSignature;
 
 	@BeforeEach
 	void startMockBillerServer() throws IOException {
 		authenticated = new AtomicBoolean(true);
 		signed = new AtomicBoolean(false);
 		v2PaymentBody = new AtomicReference<>("");
+		v2InquiryBody = new AtomicReference<>("");
+		inquirySignature = new AtomicReference<>("");
+		paymentSignature = new AtomicReference<>("");
+		statusSignature = new AtomicReference<>("");
 		server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
 		server.createContext("/v1/inquiries", exchange -> respondJson(
 				exchange,
 				"{\"status\":\"SUCCESS\",\"billerReference\":\"bill-1\","
 						+ "\"customerName\":\"Customer\",\"amount\":25.50,\"currency\":\"EGP\"}"));
-		server.createContext("/v2/inquiries", exchange -> respondJson(
-				exchange,
-				"{\"status\":\"SUCCESS\",\"billerReference\":\"bill-v2\","
-						+ "\"customerName\":\"Customer\",\"amount\":2550,\"currency\":\"PIASTERS\"}"));
+		server.createContext("/v2/inquiries", exchange -> {
+			v2InquiryBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+			inquirySignature.set(exchange.getRequestHeaders().getFirst("X-PayLink-Signature"));
+			respondJson(exchange, "{\"status\":\"SUCCESS\",\"biller_reference\":\"bill-v2\","
+					+ "\"customer_name\":\"Customer\",\"amount_piasters\":2550}");
+		});
 		server.createContext("/v2/payments", exchange -> {
+			if ("GET".equals(exchange.getRequestMethod())) {
+				statusSignature.set(exchange.getRequestHeaders().getFirst("X-PayLink-Signature"));
+				respondJson(exchange, "{\"status\":\"COMPLETED\",\"payment_reference\":\"pay-v2\","
+						+ "\"biller_reference\":\"bill-v2\"}");
+				return;
+			}
 			v2PaymentBody.set(new String(
 					exchange.getRequestBody().readAllBytes(),
 					StandardCharsets.UTF_8));
 			signed.set(exchange.getRequestHeaders().getFirst("X-PayLink-Signature") != null);
+			paymentSignature.set(exchange.getRequestHeaders().getFirst("X-PayLink-Signature"));
 			respondJson(
 					exchange,
-					"{\"status\":\"COMPLETED\",\"paymentReference\":\"pay-v2\","
-							+ "\"billerReference\":\"bill-v2\"}");
+					"{\"status\":\"COMPLETED\",\"payment_reference\":\"pay-v2\","
+							+ "\"biller_reference\":\"bill-v2\"}");
 		});
 		server.createContext("/soap", exchange -> respondXml(
 				exchange,
@@ -89,7 +107,7 @@ class BillerAdaptersHttpTest {
 	}
 
 	@Test
-	void convertsAndSignsElectroCoVersionTwoRequests() {
+	void convertsAndSignsElectroCoVersionTwoRequests() throws Exception {
 		ElectroCoAdapter electroCo = new ElectroCoAdapter(
 				baseUrl,
 				"v2",
@@ -108,6 +126,28 @@ class BillerAdaptersHttpTest {
 		assertEquals(ProviderOutcomeType.COMPLETED, outcome.type());
 		assertTrue(signed.get());
 		org.junit.jupiter.api.Assertions.assertTrue(v2PaymentBody.get().contains("\"amount_piasters\":1025"));
+		assertTrue(v2PaymentBody.get().contains("\"payment_reference\":\"pay-v2\""));
+		assertTrue(v2InquiryBody.get().contains("\"service_code\":\"POWER\""));
+		assertTrue(v2InquiryBody.get().contains("\"customer_inputs\""));
+		assertEquals(signature("INQUIRY\nPOWER\nmeter=123"), inquirySignature.get());
+		assertEquals(signature("pay-v2\nbill-v2\n1025\nmeter=123"), paymentSignature.get());
+		assertEquals(ProviderOutcomeType.COMPLETED, electroCo.queryStatus("pay-v2").type());
+		assertEquals(signature("STATUS\npay-v2"), statusSignature.get());
+	}
+
+	private String signature(String payload) throws Exception {
+		var mac = javax.crypto.Mac.getInstance("HmacSHA256");
+		mac.init(new javax.crypto.spec.SecretKeySpec("test-signing-secret".getBytes(StandardCharsets.UTF_8),
+				"HmacSHA256"));
+		return java.util.HexFormat.of().formatHex(mac.doFinal(payload.getBytes(StandardCharsets.UTF_8)));
+	}
+
+	@Test
+	void versionTwoRejectsFractionalPiastersAndMissingSigningSecret() {
+		assertThrows(IllegalArgumentException.class, () -> new PaymentSubmission("ELECTROCO", "pay-fraction",
+				"bill-v2", new java.math.BigDecimal("10.251"), java.util.Map.of("meter", "123")));
+		var unsignedAdapter = new ElectroCoAdapter(baseUrl, "v2", "", "mock-token");
+		assertThrows(IllegalStateException.class, () -> unsignedAdapter.queryStatus("pay-v2"));
 	}
 
 	private void respondJson(HttpExchange exchange, String body) throws IOException {

@@ -1,5 +1,7 @@
 """HTTP-level tests for the local biller simulations."""
 import json
+import hashlib
+import hmac
 import os
 import threading
 import unittest
@@ -35,6 +37,18 @@ class MockBillerTests(unittest.TestCase):
             result = json.load(response)
         self.assertEqual('REFUSED', result['status'])
         self.assertIn('refus', result['message'].lower())
+
+    def test_electroco_v2_rejects_missing_status_signature(self):
+        request = urllib.request.Request(self.url + '/v2/payments/unknown',
+                                         headers={'Authorization': 'Bearer ' + server.TOKEN})
+        with self.assertRaises(urllib.error.HTTPError) as failure:
+            urllib.request.urlopen(request)
+        self.assertEqual(401, failure.exception.code)
+        failure.exception.close()
+        signature = hmac.new(server.SECRET.encode(), b'STATUS\nunknown', hashlib.sha256).hexdigest()
+        request.add_header('X-PayLink-Signature', signature)
+        with urllib.request.urlopen(request) as response:
+            self.assertEqual('UNKNOWN', json.load(response)['status'])
 
     def test_aquaco_payment_can_be_refused(self):
         server.PROVIDER = 'aquaco'
