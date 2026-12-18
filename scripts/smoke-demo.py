@@ -1,7 +1,7 @@
 """Create a local customer and verify one successful payment per mock biller."""
 import base64, hashlib, hmac, json, os, time, urllib.request, urllib.error, uuid
 
-base = 'http://localhost:8080'
+base = os.environ.get('PAYLINK_BASE_URL', 'http://localhost:8080').rstrip('/')
 def request(path, data=None, token=None, key=None):
     headers = {'Content-Type': 'application/json'}
     if token: headers['Authorization'] = 'Bearer ' + token

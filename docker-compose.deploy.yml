@@ -1,6 +1,89 @@
 services:
-  app:
-    image: ${PAYLINK_IMAGE:?Set PAYLINK_IMAGE to a release image}
+  db:
+    image: postgres:17
     restart: unless-stopped
+    environment:
+      POSTGRES_DB: paylink
+      POSTGRES_USER: paylink
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-paylink_dev_password}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U paylink -d paylink"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  electroco: &biller
+    image: ${PAYLINK_MOCK_IMAGE:?Set PAYLINK_MOCK_IMAGE to the release mock image}
+    restart: unless-stopped
+    environment:
+      PROVIDER: electroco
+      MOCK_TOKEN: ${ELECTROCO_API_TOKEN:-paylink-local-token}
+      MOCK_SIGNING_SECRET: ${ELECTROCO_SIGNING_SECRET:-paylink-local-signing-secret}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  aquaco:
+    <<: *biller
+    environment:
+      PROVIDER: aquaco
+      MOCK_TOKEN: ${AQUACO_API_TOKEN:-paylink-local-token}
+
+  topupnet:
+    <<: *biller
+    environment:
+      PROVIDER: topupnet
+      MOCK_TOKEN: ${TOPUPNET_API_TOKEN:-paylink-local-token}
+
+  app:
+    image: ${PAYLINK_IMAGE:?Set PAYLINK_IMAGE to the release application image}
+    restart: unless-stopped
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/paylink
+      SPRING_DATASOURCE_USERNAME: paylink
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-paylink_dev_password}
+      PAYLINK_SECURITY_JWT_SECRET: ${PAYLINK_SECURITY_JWT_SECRET:-paylink-local-jwt-secret-at-least-32-bytes}
+      PAYLINK_EVENT_BUS_ENABLED: "true"
+      PAYLINK_BILLERS_ELECTROCO_BASE_URL: http://electroco:8080
+      PAYLINK_BILLERS_ELECTROCO_API_TOKEN: ${ELECTROCO_API_TOKEN:-paylink-local-token}
+      PAYLINK_BILLERS_ELECTROCO_PROTOCOL: ${ELECTROCO_PROTOCOL:-v2}
+      PAYLINK_BILLERS_ELECTROCO_SIGNING_SECRET: ${ELECTROCO_SIGNING_SECRET:-paylink-local-signing-secret}
+      PAYLINK_BILLERS_AQUACO_BASE_URL: http://aquaco:8080
+      PAYLINK_BILLERS_AQUACO_API_TOKEN: ${AQUACO_API_TOKEN:-paylink-local-token}
+      PAYLINK_BILLERS_TOPUPNET_BASE_URL: http://topupnet:8080
+      PAYLINK_BILLERS_TOPUPNET_API_TOKEN: ${TOPUPNET_API_TOKEN:-paylink-local-token}
+      PAYLINK_BILLERS_TOPUPNET_CALLBACK_SECRET: ${TOPUPNET_CALLBACK_SECRET:-}
+      RECONCILIATION_SCHEDULE_ENABLED: ${RECONCILIATION_SCHEDULE_ENABLED:-false}
+      BILLER_JOBS_ENABLED: ${BILLER_JOBS_ENABLED:-false}
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:${PAYLINK_DEPLOY_PORT:-8080}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+      electroco:
+        condition: service_healthy
+      aquaco:
+        condition: service_healthy
+      topupnet:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/localhost/8080 && printf \"GET /actuator/health HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 40s
+
+  demo-data:
+    image: ${PAYLINK_SEED_IMAGE:?Set PAYLINK_SEED_IMAGE to the release seed image}
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:-paylink_dev_password}
+    depends_on:
+      app:
+        condition: service_healthy
+
+volumes:
+  pgdata:

@@ -53,13 +53,23 @@ jobs:
           path: target/site/jacoco/
           if-no-files-found: error
 
-      - name: Build Docker image
-        run: docker build --tag paylink:${{ github.sha }} .
+      - name: Validate deployment configuration
+        env:
+          PAYLINK_IMAGE: paylink:${{ github.sha }}
+          PAYLINK_MOCK_IMAGE: paylink-mock:${{ github.sha }}
+          PAYLINK_SEED_IMAGE: paylink-seed:${{ github.sha }}
+        run: docker compose -f docker-compose.deploy.yml config --quiet
+
+      - name: Build release images
+        run: |
+          docker build --tag paylink:${{ github.sha }} .
+          docker build --tag paylink-mock:${{ github.sha }} ./mock-billers
+          docker build --file mock-billers/seed.Dockerfile --tag paylink-seed:${{ github.sha }} ./mock-billers
 
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: build-test-and-containerize
-    runs-on: [self-hosted, linux, paylink-deploy]
+    runs-on: [self-hosted, paylink-deploy]
     environment: production
     concurrency:
       group: paylink-production
@@ -68,10 +78,17 @@ jobs:
       - name: Check out the release
         uses: actions/checkout@v7
 
-      - name: Build release image on deployment host
-        run: docker build --tag paylink:${{ github.sha }} .
+      - name: Build release images on deployment host
+        shell: bash
+        run: |
+          docker build --tag paylink:${{ github.sha }} .
+          docker build --tag paylink-mock:${{ github.sha }} ./mock-billers
+          docker build --file mock-billers/seed.Dockerfile --tag paylink-seed:${{ github.sha }} ./mock-billers
 
       - name: Deploy and verify health
+        shell: bash
         env:
           PAYLINK_IMAGE: paylink:${{ github.sha }}
+          PAYLINK_MOCK_IMAGE: paylink-mock:${{ github.sha }}
+          PAYLINK_SEED_IMAGE: paylink-seed:${{ github.sha }}
         run: bash scripts/deploy.sh

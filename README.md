@@ -72,21 +72,48 @@ On Windows PowerShell, use:
 
 ## Continuous integration
 
-The [CI workflow](.github/workflows/ci.yml) runs on every push and pull request. It uses Temurin Java 25, runs `./mvnw -B verify` with a disposable PostgreSQL service for the financial hard cases, tests the mocks, uploads the JaCoCo report, and builds the Docker image. The pipeline reports domain-package line coverage and fails unless it is above 70%. The local report is at `target/site/jacoco/index.html`; run `python scripts/check-domain-coverage.py` after Maven verification to check the same threshold locally.
+The [CI workflow](.github/workflows/ci.yml) runs on every push and pull request. It uses Temurin Java 25, runs `./mvnw -B verify` with a disposable PostgreSQL service for the financial hard cases, tests the mocks, uploads the JaCoCo report, validates the deployment configuration, and builds versioned application, mock-biller and seed images. The pipeline reports domain-package line coverage and fails unless it is above 70%. The local report is at `target/site/jacoco/index.html`; run `python scripts/check-domain-coverage.py` after Maven verification to check the same threshold locally.
 
 Open the repository's **Actions** tab in GitHub to see the workflow status and logs.
 
 ## Deployment and rollback
 
-Successful CI on a push to `main` triggers deployment to a dedicated Linux GitHub Actions self-hosted runner labelled `paylink-deploy`, using the `production` environment. Configure that runner and environment in GitHub before enabling deployment. The runner host needs Docker with the Compose plugin, `curl`, and permission to use Docker; port 8080 on its loopback interface must be available. Configure any public access separately through a reverse proxy. Only trusted maintainers should administer this runner and the production environment: runner jobs have access to the host's Docker daemon.
+Successful CI on a push to `main` runs the deployment job on a GitHub Actions
+self-hosted runner labelled `paylink-deploy`, using the `production` environment.
+The team must register and keep that runner online and configure the environment
+in the repository. Any environment approval rules can delay deployment. The host
+needs Docker with Compose v2 (including `up --wait`), Bash, `curl` and Docker
+daemon access; on Windows, install Git for Windows and use Docker Desktop's Linux
+containers. The release binds port 8080 to loopback by default; set the runner's
+`PAYLINK_DEPLOY_PORT` environment variable to use another port. Runner jobs can
+control Docker, so restrict administration of the runner to trusted maintainers.
 
-The deployment job builds `paylink:<commit-sha>` on the runner, replaces the application container, and polls `/actuator/health` for `UP` for up to 150 seconds. A failed health check fails the job and prints container logs; it does not automatically restore the previous version. Images remain on the host until removed, so retain the previous working image when cleaning up. This deployment currently runs the application scaffold only; provision persistent services and application configuration separately when they are needed.
+The job builds `paylink:<commit-sha>`, `paylink-mock:<commit-sha>` and
+`paylink-seed:<commit-sha>` on the runner and runs [deploy.sh](scripts/deploy.sh).
+It starts PostgreSQL, the app and three mocks, waits for their health checks,
+then loads demo data and checks `/actuator/health`. PostgreSQL data persists in
+the `paylink-local-deploy_pgdata` Compose volume. The development secrets and mock
+providers are for a team-local demonstration; configure the environment before
+using the stack for anything else. A failed health check fails the job; rollback
+is manual. Retain all three images for the last healthy release.
 
-To roll back, identify the last healthy commit SHA from the Actions history and run the following on the deployment host from a checkout containing `docker-compose.deploy.yml` and `scripts/deploy.sh`:
+To roll back, identify the last healthy commit SHA from the Actions history and
+use the deployment host checkout of that release, including its matching
+`docker-compose.deploy.yml` and `scripts/deploy.sh`. Substitute the **same** SHA
+in all three image tags:
 
 ```bash
-docker image inspect paylink:<previous-commit-sha>
-PAYLINK_IMAGE=paylink:<previous-commit-sha> bash scripts/deploy.sh
+export PAYLINK_IMAGE=paylink:<previous-commit-sha>
+export PAYLINK_MOCK_IMAGE=paylink-mock:<previous-commit-sha>
+export PAYLINK_SEED_IMAGE=paylink-seed:<previous-commit-sha>
+bash scripts/deploy.sh
 ```
 
-The script performs the same health check and returns a nonzero status if the rollback is unhealthy. If the image is missing, rebuild it from that commit before retrying. Investigate any failed health check with `docker compose -p paylink-production -f docker-compose.deploy.yml logs app`. Coordinate rollback with deployments: a later successful push to `main` will deploy again. Database migrations and data restoration are not included in this procedure and must be planned when persistence is introduced.
+The script checks that all three images exist and runs the same health and seed
+checks. If an image is missing, rebuild it from the matching commit first.
+Investigate failures with `docker compose -p paylink-local-deploy -f
+docker-compose.deploy.yml logs`. Coordinate rollback with the runner because a
+later successful push to `main` deploys again. **Image rollback does not reverse
+Flyway migrations or restore data.** Confirm the older release supports the current
+schema; if it does not, use a verified database backup and a separately planned
+restore. Do not remove the database volume as part of an image rollback.
