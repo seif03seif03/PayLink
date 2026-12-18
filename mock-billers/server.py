@@ -19,6 +19,10 @@ def payment_outcome(inputs):
     return 'SUCCESS', 'approved'
 
 
+def xml_inputs(root):
+    return {element.get('name'): element.text or '' for element in root.findall('./Inputs/Input')}
+
+
 class Handler(BaseHTTPRequestHandler):
     def request_body(self):
         if self.headers.get('Transfer-Encoding', '').lower() != 'chunked':
@@ -96,8 +100,7 @@ class Handler(BaseHTTPRequestHandler):
             status = payments.get(reference, {}).get('status', 'UNKNOWN')
             message = 'approved'
             if root.tag == 'Payment':
-                inputs = {element.get('name'): element.text or '' for element in root.findall('./Inputs/Input')}
-                status, message = payment_outcome(inputs)
+                status, message = payment_outcome(xml_inputs(root))
                 payments[reference] = {'status': status, 'billerReference': biller_reference}
             xml = (f'<Response><Status>{status}</Status><BillerReference>{escape(biller_reference)}</BillerReference>'
                    f'<Message>{escape(message)}</Message></Response>')
