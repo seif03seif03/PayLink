@@ -21,6 +21,19 @@ After startup, check the application health endpoint:
 http://localhost:8080/actuator/health
 ```
 
+## JavaFX desktop preview
+
+The station-blue customer screen can also run as a standalone JavaFX preview. It uses clearly
+marked demo data and does not submit payments to the backend:
+
+```powershell
+.\mvnw.cmd javafx:run
+```
+
+The preview lets you select a bill service, validate a sample subscriber number, inspect a demo
+quote, and confirm a simulated payment. The API still requires an authenticated customer token
+for real payment requests.
+
 Stop the stack with:
 
 ```bash
