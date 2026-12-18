@@ -1,6 +1,6 @@
 # PayLink design patterns
 
-This document describes six patterns and design approaches present in PayLink. Strategy and Adapter are classic design patterns; the notification listener uses an Observer-style event mechanism. The factory-style registry, Repository, and transition-map state machine are described accurately below without claiming that they are GoF Factory Method or GoF State implementations.
+This document describes six patterns and design approaches present in PayLink. Strategy, Adapter, and State are classic design patterns; the notification listener uses an Observer-style event mechanism. The factory-style registry and Repository are also described without claiming that the registry is GoF Factory Method.
 
 | Pattern or approach | Main module | Purpose |
 | --- | --- | --- |
@@ -9,7 +9,7 @@ This document describes six patterns and design approaches present in PayLink. S
 | Observer-style events | Payment and Notifications | React to committed payment outcomes. |
 | Factory-style registry | Biller Integration | Select a registered provider adapter. |
 | Repository | Accounts and other modules | Access stored data through a persistence boundary. |
-| State machine | Payment Processing | Enforce allowed lifecycle transitions. |
+| State | Payment Processing | Delegate lifecycle transition rules to state objects. |
 
 The project brief asks for five patterns with before-and-after code, AI prompts and answers, and critiques. These implementation descriptions do not establish that all of that historical evidence exists; recover it from actual project records before making that claim.
 
@@ -341,65 +341,86 @@ classDiagram
 - `AccountRegistrationTransactionIntegrationTests` exercises registration and transactional behavior.
 - The original test-first sequence and AI refactoring evidence are not established here.
 
-## State Machine — Payment Lifecycle
+## State — Payment Lifecycle
 
 ### Pattern information
 
-- **Pattern name:** Payment lifecycle state machine
-- **Category:** Behavioral modeling approach
+- **Pattern name:** State
+- **Category:** Behavioral
 - **Module:** Payment Processing
-- **Implementation status:** Implemented as an explicit transition map, not separate GoF State objects.
+- **Implementation status:** Implemented using immutable state objects; payment statuses and persisted values stay unchanged.
 
 ### Problem
 
-Payments must follow approved transitions. In particular, an Unknown payment must retain its hold until definitive evidence arrives, while a failed payment must be released before it becomes Refunded.
+Payment transitions depend on the current lifecycle state. The previous `PaymentStateMachine` kept all allowed transitions in one map. The application needed to reject invalid changes, retain funds for an Unknown outcome, and require Failed before Refunded.
 
 ### Solution
 
-`PaymentStateMachine` defines allowed next statuses in a map and rejects invalid transitions. `Payment` applies the check when recording its status history, and the execution store validates transitions during processing.
+`Payment` holds a `PaymentLifecycleState` and delegates transition decisions to its current state. State-specific implementations decide which target statuses are valid. `PaymentStateMachine` resolves the existing `PaymentStatus` values to immutable state objects and retains the public methods used by payment execution and persistence.
+
+The state objects validate transitions; provider submission, wallet operations, transaction handling, and notification delivery remain in their existing services.
 
 ### Implementation evidence
 
-- **Transition rules:** [`PaymentStateMachine`](../src/main/java/com/paylink/payment/domain/PaymentStateMachine.java)
-- **Domain aggregate:** [`Payment`](../src/main/java/com/paylink/payment/domain/Payment.java)
-- **Execution persistence:** [`PaymentExecutionStore`](../src/main/java/com/paylink/payment/infrastructure/PaymentExecutionStore.java)
-- **Tests:** [`PaymentStateMachineTests`](../src/test/java/com/paylink/payment/domain/PaymentStateMachineTests.java) and [`PaymentExecutionTests`](../src/test/java/com/paylink/payment/application/PaymentExecutionTests.java)
+- **State interface:** [`PaymentLifecycleState`](../src/main/java/com/paylink/payment/domain/PaymentLifecycleState.java)
+- **Concrete states:** [`PaymentLifecycleStates`](../src/main/java/com/paylink/payment/domain/PaymentLifecycleStates.java)
+- **Context:** [`Payment`](../src/main/java/com/paylink/payment/domain/Payment.java)
+- **Status-to-state resolver and compatibility API:** [`PaymentStateMachine`](../src/main/java/com/paylink/payment/domain/PaymentStateMachine.java)
+- **Domain tests:** [`PaymentLifecycleStateTests`](../src/test/java/com/paylink/payment/domain/PaymentLifecycleStateTests.java) and [`PaymentStateMachineTests`](../src/test/java/com/paylink/payment/domain/PaymentStateMachineTests.java)
+- **Financial integration tests:** [`PostgresFinancialHardCasesTests`](../src/test/java/com/paylink/payment/application/PostgresFinancialHardCasesTests.java) and [`PostgresCompletePaymentFlowTests`](../src/test/java/com/paylink/payment/application/PostgresCompletePaymentFlowTests.java)
 
 ### UML
 
 ```mermaid
-stateDiagram-v2
-    INITIATED --> FUNDS_HELD
-    INITIATED --> REJECTED
-    FUNDS_HELD --> SENT_TO_BILLER
-    SENT_TO_BILLER --> COMPLETED
-    SENT_TO_BILLER --> FAILED
-    SENT_TO_BILLER --> UNKNOWN
-    UNKNOWN --> COMPLETED
-    UNKNOWN --> FAILED
-    FAILED --> REFUNDED
+classDiagram
+    class PaymentLifecycleState { <<interface>>
+        +status() PaymentStatus
+        +transitionTo(PaymentStatus) PaymentLifecycleState
+        +isTerminal() boolean
+    }
+    Payment --> PaymentLifecycleState : delegates transitions
+    PaymentStateMachine --> PaymentLifecycleState : resolves status
+    PaymentLifecycleState <|.. Initiated
+    PaymentLifecycleState <|.. FundsHeld
+    PaymentLifecycleState <|.. SentToBiller
+    PaymentLifecycleState <|.. Unknown
+    PaymentLifecycleState <|.. Failed
+    PaymentLifecycleState <|.. Terminal
 ```
 
 ### Execution flow
 
-1. A new payment starts in `INITIATED`.
-2. The requested transition is checked against the transition map.
-3. A valid transition updates the state and records history; an invalid transition is rejected.
-4. Execution coordinates wallet and provider effects around the checked transitions.
+1. A `Payment` starts with the `INITIATED` state object.
+2. The current object accepts an allowed target or throws `InvalidPaymentTransitionException`.
+3. A successful transition replaces the current state and records the same status history as before.
+4. Payment execution can continue to validate transitions using `PaymentStateMachine.requireAllowed` and identify terminal statuses with `isTerminal`.
 
 ### Why this pattern was selected
 
-- **Correctness:** Lifecycle rules are explicit and invalid changes are rejected.
-- **Auditability:** State changes can be recorded and inspected in order.
-- **Clarity:** Terminal and uncertain outcomes are represented distinctly.
+- **Explicit state behavior:** Each lifecycle state owns its allowed transitions.
+- **Compatibility:** Existing status values, execution service calls, and database data remain unchanged.
+- **Safety:** Unknown and Failed retain explicit, separately tested transition rules.
 
 ### Trade-offs
 
-- The transition map must be updated and tested when the lifecycle changes.
-- The map validates state changes; transactions and wallet rules must still enforce financial safety.
+- State objects and a resolver require more code than the original transition map.
+- Transition rules and their tests must be updated when the lifecycle changes.
+- State validation alone does not make wallet operations atomic; that remains the responsibility of the transaction and funding services.
+
+### Before and after
+
+Before the refactor, `PaymentStateMachine` used `Map<PaymentStatus, Set<PaymentStatus>>` to check whether a target appeared in the current status's allowed set. The before version is available at commit `0a6ee12` in `src/main/java/com/paylink/payment/domain/PaymentStateMachine.java`.
+
+After the refactor, the current state object implements `transitionTo` and returns the next state object or rejects the transition. `PaymentStateMachine` maps persisted status values to those objects.
+
+### AI request and critique
+
+The user asked whether the payment state machine should implement the State pattern, then instructed: “Okay, do it.” The assistant recommended a separate refactor with tests, preserving statuses and behavior. The resulting implementation keeps financial side effects outside the state classes; putting those effects into the state objects without preserving the existing transaction boundaries would risk partial or duplicate money movements. The added classes also increase complexity compared with the previous map, so this refactor is most useful where the course requires the State pattern or state-specific behavior grows.
 
 ### Verification
 
-- `PaymentStateMachineTests` checks valid and invalid transitions.
-- `PaymentExecutionTests` exercises uncertain outcomes and recovery behavior.
-- The original test-first sequence and AI refactoring evidence are not established here.
+- RED: `PaymentLifecycleStateTests` failed to compile before implementation because the state interface and resolver did not yet exist.
+- GREEN: the focused lifecycle, payment execution, and wallet integration tests passed after implementation.
+- The exhaustive lifecycle test checks every status pair against the nine permitted transitions.
+- Run the full Maven verification with the PostgreSQL environment variables described in [financial-hard-cases.md](financial-hard-cases.md) to cover the integrated financial scenarios.
+- Full verification: Maven verify passed 316 tests with PostgreSQL hard cases enabled, zero failures or errors, and passing Checkstyle and coverage checks.
