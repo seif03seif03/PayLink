@@ -93,11 +93,14 @@ class Handler(BaseHTTPRequestHandler):
             if not reference:
                 raise ValueError('missing reference')
             biller_reference = root.findtext('BillerReference') or 'MOCK-BILL-001'
-            status = 'SUCCESS' if root.tag == 'Payment' or reference in payments else 'UNKNOWN'
+            status = payments.get(reference, {}).get('status', 'UNKNOWN')
+            message = 'approved'
             if root.tag == 'Payment':
+                inputs = {element.get('name'): element.text or '' for element in root.findall('./Inputs/Input')}
+                status, message = payment_outcome(inputs)
                 payments[reference] = {'status': status, 'billerReference': biller_reference}
             xml = (f'<Response><Status>{status}</Status><BillerReference>{escape(biller_reference)}</BillerReference>'
-                   '<Message>approved</Message></Response>')
+                   f'<Message>{escape(message)}</Message></Response>')
         else:
             return self.respond(404, {'error': 'not found'})
         return self.respond(200, xml, 'text/xml')
